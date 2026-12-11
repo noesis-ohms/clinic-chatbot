@@ -8,9 +8,9 @@ import { parseArgs } from "node:util";
 // Each list replaces the text between its markers in faq.md, so the rest of the file is kept.
 // Cost prices, stock and staff incentives in the exports are never copied.
 
-/** Lines billed to a panel (by full or short panel name), payment steps, and promotions or discounts that may have ended. Matched against the item name. */
+/** Lines billed to a panel (by full or short panel name), payment steps, and promotions or discounts that may have ended, and placeholder lines the clinic asked to leave out. Matched against the item name. */
 const NOT_FOR_PATIENTS =
-  /\b(AIA|ASP|E-?MAS|FOMEMA|PMCARE|IHP(MY|SG)?|MHC|MEDKAD|MEDNEFITS|HEALTH ?CONNECT|HEALTH ?METRICS|IXCHANGE|MBIP|MBJB|RAFFLES|RED ?ALERT|TNB|UTM|MADANI|PROTECT HEALTH|ALPRO)\b|\b(JUBM|HCT|HMT|IXC|MED-?K|MEDI-?G|MEDN|MPP|RED-?A|RF) CONSULTATION\b|\bCONSULTATION (JUBM|PS)\b|CO[ -]?PAYMENT|BALANCE|DEPOSIT|PROMO|DISCOUNT|DISKAUN/i;
+  /\b(AIA|ASP|E-?MAS|FOMEMA|PMCARE|IHP(MY|SG)?|MHC|MEDKAD|MEDNEFITS|HEALTH ?CONNECT|HEALTH ?METRICS|IXCHANGE|MBIP|MBJB|RAFFLES|RED ?ALERT|TNB|UTM|MADANI|PROTECT HEALTH|ALPRO)\b|\b(JUBM|HCT|HMT|IXC|MED-?K|MEDI-?G|MEDN|MPP|RED-?A|RF) CONSULTATION\b|\bCONSULTATION (JUBM|PS)\b|^SPECIAL CONSULTATION$|CO[ -]?PAYMENT|BALANCE|DEPOSIT|PROMO|DISCOUNT|DISKAUN/i;
 
 const SERVICE_CATEGORIES: Record<string, string> = {
   CONSULTATION: "Konsultasi dan caj am",
@@ -33,7 +33,7 @@ const SERVICE_CATEGORIES: Record<string, string> = {
 };
 
 const UNITS: Record<string, string> = {
-  STRIP: "sekeping strip", BOTTLE: "sebotol", BOX: "sekotak", VIALS: "satu vial", PCS: "seunit", TUBE: "satu tiub",
+  STRIP: "sekeping strip", BOTTLE: "sebotol", BOX: "sekotak", VIALS: "satu vial", PCS: "seunit", UNIT: "seunit", TUBE: "satu tiub",
   TABLET: "sebiji tablet", SACHET: "satu sachet", CAPSULE: "sebiji kapsul", INJ: "satu suntikan", PATCH: "satu tampal",
   TIN: "satu tin", PACK: "satu pek", ML: "satu ml", AMPOULE: "satu ampul", SPRAY: "satu semburan",
 };
