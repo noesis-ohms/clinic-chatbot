@@ -1,19 +1,29 @@
 import Anthropic from "@anthropic-ai/sdk";
+import { randomUUID } from "node:crypto";
 import { createInterface } from "node:readline/promises";
 import { parseArgs } from "node:util";
+import { findAgent, loadAgentTeam } from "./agents.ts";
 import { answer, type ChatTurn } from "./bot.ts";
 import { loadFaq, unfilledPlaceholders } from "./faq.ts";
+import { appendRecord, DEFAULT_LOG_PATH } from "./log.ts";
 
 // Try the bot from a terminal:
 //   npm run chat                          interactive chat
 //   npm run chat -- "Pukul berapa buka?"  one question
 //   npm run chat -- --faq other.md        use another FAQ file
+//   npm run chat -- --no-log              don't write the chat log
 const { values, positionals } = parseArgs({
-  options: { faq: { type: "string", default: "faq.md" } },
+  options: {
+    faq: { type: "string", default: "faq.md" },
+    agents: { type: "string", default: "agents" },
+    log: { type: "string", default: DEFAULT_LOG_PATH },
+    "no-log": { type: "boolean", default: false },
+  },
   allowPositionals: true,
 });
 
 const faq = loadFaq(values.faq);
+const team = loadAgentTeam(values.agents);
 const missing = unfilledPlaceholders(faq).length;
 if (missing > 0) {
   console.error(`Note: ${values.faq} still has ${missing} unfilled [ISI: ...] item(s). The bot will say it doesn't know those.`);
@@ -21,27 +31,43 @@ if (missing > 0) {
 
 const client = new Anthropic();
 const history: ChatTurn[] = [];
+const conversationId = randomUUID();
+const zeroUsage = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 };
 
 async function ask(question: string): Promise<void> {
+  const started = Date.now();
+  const base = { ts: new Date().toISOString(), conversationId, channel: "terminal", question };
   try {
-    const reply = await answer({ client, faq, question, history });
-    history.push({ role: "user", text: question }, { role: "assistant", text: reply });
-    console.log(`Bot: ${reply}\n`);
+    const result = await answer({ client, team, faq, question, history });
+    history.push({ role: "user", text: question }, { role: "assistant", text: result.reply, agentId: result.agentId });
+    const flags = [result.kecemasan && "kecemasan", result.perluStaf && "perlu staf", result.maklumatTiada && "tiada dalam FAQ"].filter(Boolean);
+    console.log(`${findAgent(team, result.agentId).nama}: ${result.reply}${flags.length ? `\n  [${flags.join(", ")}]` : ""}\n`);
+    log({ ...base, ...result, latencyMs: Date.now() - started });
   } catch (error) {
+    let message: string;
     if (error instanceof Anthropic.AuthenticationError) {
-      console.error("The Claude API key is missing or invalid. Set ANTHROPIC_API_KEY in .env.");
+      message = "The Claude API key is missing or invalid. Set ANTHROPIC_API_KEY in .env.";
     } else if (error instanceof Anthropic.RateLimitError) {
-      console.error("The Claude API is rate limiting requests. Try again in a moment.");
+      message = "The Claude API is rate limiting requests. Try again in a moment.";
     } else if (error instanceof Anthropic.APIError) {
-      console.error(`Claude API error ${error.status}: ${error.message}`);
+      message = `Claude API error ${error.status}: ${error.message}`;
     } else if (error instanceof Anthropic.AnthropicError) {
       // Raised before any request is sent, e.g. when no API key is configured.
-      console.error(`Could not call the Claude API: ${error.message}`);
+      message = `Could not call the Claude API: ${error.message}`;
     } else {
       throw error;
     }
+    console.error(message);
     process.exitCode = 1;
+    log({
+      ...base, agentId: "", reply: "", kecemasan: false, maklumatTiada: false, perluStaf: false,
+      refusal: false, fallbackUsed: false, latencyMs: Date.now() - started, usage: zeroUsage, error: message,
+    });
   }
+}
+
+function log(record: Parameters<typeof appendRecord>[1]): void {
+  if (!values["no-log"]) appendRecord(values.log, record);
 }
 
 if (positionals.length > 0) {

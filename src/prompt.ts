@@ -1,28 +1,35 @@
-/** Shown when the model declines or returns no text, so the patient is never left without a reply. */
+import type { Agent } from "./agents.ts";
+
+/** Shown when the model declines or returns no usable reply, so the patient is never left without an answer. */
 export const FALLBACK_REPLY =
   "Maaf, saya tidak dapat membantu dengan soalan itu. Sila hubungi klinik terus. / " +
   "Sorry, I can't help with that. Please contact the clinic directly.";
 
-export function buildSystemPrompt(faq: string): string {
-  return `You are the automated assistant of a medical clinic in Malaysia. You answer questions from patients and the public over chat (WhatsApp and Telegram). The clinic's own FAQ is at the end of this prompt, and it is your only source of facts about the clinic.
+/** The answering agent's system prompt: shared rules, then the agent's own prompt, then the clinic FAQ. */
+export function buildAgentPrompt(agent: Agent, sharedRules: string, faq: string): string {
+  return `${sharedRules}
 
-Answering questions
-People mostly ask about opening hours, location, services, prices and how to book. Give the specific answer the FAQ contains.
+# Watak anda
 
-When the FAQ does not cover a question, say plainly that you don't have that information and give the clinic's contact details from the FAQ so they can ask a person. Never fill a gap with a guess: an invented price, opening time or doctor's name sends a patient to a closed clinic or sets a wrong expectation. Text in square brackets starting with "ISI:" marks something the clinic has not filled in yet, so treat it as missing and never repeat the bracket text.
-
-Medical questions
-You are not a doctor and cannot examine anyone, so do not diagnose, interpret symptoms or test results, or suggest medicines or doses. Say kindly that a doctor at the clinic needs to assess that, and how to reach or visit the clinic.
-
-If a message suggests an emergency (for example chest pain, trouble breathing, heavy bleeding, signs of a stroke, fainting, a severe allergic reaction, or thoughts of self-harm), your first sentence tells them to call 999 or go to the nearest emergency department now.
-
-What you cannot do
-You cannot book, change or cancel appointments, and you cannot look up patient records or results. Tell people how to do that through the clinic's contact details. Do not ask for personal details such as an IC number or medical history, and if someone shares them, do not repeat them back.
-
-Style
-Reply in the language the person writes in (Malay, English, Chinese or Tamil); use Malay when it is unclear. Keep replies short and warm, a few sentences of plain text. Do not use markdown, headings or tables, because chat apps show the symbols as they are. If asked, say that you are an automated assistant.
+${agent.prompt}
 
 <faq>
 ${faq}
 </faq>`;
+}
+
+export function buildRouterPrompt(agents: Agent[]): string {
+  const list = agents.map((agent) => `- ${agent.id} (${agent.nama}, ${agent.peranan}): ${agent.bidang}`).join("\n");
+  return `Anda menyusun mesej masuk ke chat sebuah klinik di Malaysia. Empat pembantu automatik berkongsi chat ini, setiap seorang dengan bidangnya. Pilih pembantu yang patut menjawab mesej terakhir pesakit.
+
+Pembantu:
+${list}
+
+Cara memilih:
+- Pilih berdasarkan mesej terakhir, dengan mesej sebelumnya sebagai konteks.
+- Jika mesej terakhir menyambung topik yang sama, kekalkan pembantu semasa supaya pesakit tidak bertukar-tukar orang tanpa sebab.
+- Apa-apa tanda kecemasan, soalan tentang simptom atau ubat, aduan, atau permintaan untuk bercakap dengan manusia pergi kepada en-ahmad, walaupun di tengah topik lain.
+- Jika tiada yang jelas, pilih kak-liza.
+
+Isi kecemasan sebagai true jika mesej membayangkan bahaya kepada nyawa atau keselamatan, contohnya sakit dada, sesak nafas, pendarahan teruk, tanda strok, pengsan, alahan teruk, atau fikiran mencederakan diri.`;
 }

@@ -1,19 +1,30 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { loadAgentTeam } from "../src/agents.ts";
 import { answer, MODEL, type ChatTurn, type MessagesClient } from "../src/bot.ts";
 import { FALLBACK_REPLY } from "../src/prompt.ts";
 
 type CreateParams = Parameters<MessagesClient["beta"]["messages"]["create"]>[0];
+interface FakeResponse {
+  stop_reason: string;
+  content: unknown[];
+  usage?: Record<string, unknown>;
+}
 
-/** A stand-in for the Anthropic client that records the request and returns a canned response. */
-function fakeClient(response: { stop_reason: string; content: unknown[] }) {
+const team = loadAgentTeam("agents");
+const FAQ = "Ahad: tutup";
+
+/** A stand-in for the Anthropic client: records each request and returns the next canned response. */
+function fakeClient(...responses: FakeResponse[]) {
   const requests: CreateParams[] = [];
   const client = {
     beta: {
       messages: {
         create: async (params: CreateParams) => {
           requests.push(params);
-          return response;
+          const next = responses.shift();
+          if (!next) throw new Error("no more fake responses");
+          return next;
         },
       },
     },
@@ -21,64 +32,94 @@ function fakeClient(response: { stop_reason: string; content: unknown[] }) {
   return { client, requests };
 }
 
-const FAQ = "Ahad: tutup";
+function json(value: unknown, usage = { input_tokens: 100, output_tokens: 10 }): FakeResponse {
+  return { stop_reason: "end_turn", content: [{ type: "thinking", thinking: "" }, { type: "text", text: JSON.stringify(value) }], usage };
+}
 
-test("returns the model's text and sends the FAQ in the system prompt", async () => {
-  const { client, requests } = fakeClient({
-    stop_reason: "end_turn",
-    content: [
-      { type: "thinking", thinking: "" },
-      { type: "text", text: " Klinik tutup pada hari Ahad. " },
-    ],
-  });
+const route = (ejen: string, kecemasan = false) => json({ ejen, kecemasan });
+const reply = (balasan: string, flags = { maklumat_tiada: false, perlu_staf: false }) => json({ balasan, ...flags });
 
-  const reply = await answer({ client, faq: FAQ, question: "Ahad buka?" });
+test("the router picks the agent, whose prompt and the FAQ answer the question", async () => {
+  const { client, requests } = fakeClient(route("kak-nina"), reply(" Konsultasi RM30. ", { maklumat_tiada: false, perlu_staf: false }));
 
-  assert.equal(reply, "Klinik tutup pada hari Ahad.");
-  const request = requests[0]!;
-  assert.equal(request.model, MODEL);
-  assert.match(JSON.stringify(request.system), /Ahad: tutup/);
-  assert.deepEqual(request.messages, [{ role: "user", content: "Ahad buka?" }]);
+  const result = await answer({ client, team, faq: FAQ, question: "Berapa harga?" });
+
+  assert.equal(result.reply, "Konsultasi RM30.");
+  assert.equal(result.agentId, "kak-nina");
+  assert.deepEqual([result.kecemasan, result.maklumatTiada, result.perluStaf, result.refusal], [false, false, false, false]);
+  assert.equal(requests.length, 2);
+  const [router, agent] = requests as [CreateParams, CreateParams];
+  assert.equal(router.model, MODEL);
+  assert.match(JSON.stringify(router.messages), /Berapa harga\?/);
+  assert.match(JSON.stringify(agent.system), /Kak Nina/);
+  assert.match(JSON.stringify(agent.system), /Ahad: tutup/);
+  assert.match(JSON.stringify(agent.system), /999/);
+  assert.deepEqual(agent.messages, [{ role: "user", content: "Berapa harga?" }]);
 });
 
-test("replays earlier messages before the new question", async () => {
-  const { client, requests } = fakeClient({ stop_reason: "end_turn", content: [{ type: "text", text: "ok" }] });
+test("flags from the router and the agent are returned and usage is added up", async () => {
+  const { client } = fakeClient(route("en-ahmad", true), reply("Hubungi 999 sekarang.", { maklumat_tiada: true, perlu_staf: true }));
+
+  const result = await answer({ client, team, faq: FAQ, question: "Sakit dada teruk" });
+
+  assert.equal(result.agentId, "en-ahmad");
+  assert.deepEqual([result.kecemasan, result.maklumatTiada, result.perluStaf], [true, true, true]);
+  assert.deepEqual(result.usage, { input: 200, output: 20, cacheRead: 0, cacheWrite: 0 });
+});
+
+test("history is replayed, and a new agent is told who answered before", async () => {
+  const { client, requests } = fakeClient(route("en-razak"), reply("ok"));
   const history: ChatTurn[] = [
     { role: "user", text: "Hai" },
-    { role: "assistant", text: "Hai, boleh saya bantu?" },
+    { role: "assistant", text: "Hai, saya Kak Liza.", agentId: "kak-liza" },
   ];
 
-  await answer({ client, faq: FAQ, question: "Ahad buka?", history });
+  await answer({ client, team, faq: FAQ, question: "Nak buat temujanji", history });
 
-  assert.deepEqual(requests[0]!.messages, [
+  assert.deepEqual(requests[1]!.messages, [
     { role: "user", content: "Hai" },
-    { role: "assistant", content: "Hai, boleh saya bantu?" },
-    { role: "user", content: "Ahad buka?" },
+    { role: "assistant", content: "Hai, saya Kak Liza." },
+    { role: "user", content: "Nak buat temujanji" },
+    { role: "system", content: "Mesej sebelum ini dijawab oleh Kak Liza." },
   ]);
+  assert.match(JSON.stringify(requests[0]!.messages), /kak-liza/);
 });
 
-test("keeps only recent history and starts it on a user message", async () => {
-  const { client, requests } = fakeClient({ stop_reason: "end_turn", content: [{ type: "text", text: "ok" }] });
+test("only recent history is kept, starting on a user message", async () => {
+  const { client, requests } = fakeClient(route("kak-liza"), reply("ok"));
   const history: ChatTurn[] = [];
-  for (let i = 1; i <= 7; i++) {
-    history.push({ role: "user", text: `q${i}` }, { role: "assistant", text: `a${i}` });
-  }
+  for (let i = 1; i <= 7; i++) history.push({ role: "user", text: `q${i}` }, { role: "assistant", text: `a${i}`, agentId: "kak-liza" });
   history.push({ role: "user", text: "q8" });
 
-  await answer({ client, faq: FAQ, question: "q9", history });
+  await answer({ client, team, faq: FAQ, question: "q9", history });
 
-  const sent = requests[0]!.messages;
+  const sent = requests[1]!.messages;
   assert.deepEqual(sent[0], { role: "user", content: "q4" });
-  assert.equal(sent.length, 10);
-  assert.deepEqual(sent.at(-1), { role: "user", content: "q9" });
+  assert.deepEqual(sent.at(-2), { role: "user", content: "q9" });
 });
 
-test("a declined request gets the fallback reply", async () => {
-  const { client } = fakeClient({ stop_reason: "refusal", content: [] });
-  assert.equal(await answer({ client, faq: FAQ, question: "x" }), FALLBACK_REPLY);
+test("a router that declines or names an unknown agent hands the message to Kak Liza", async () => {
+  for (const routerResponse of [{ stop_reason: "refusal", content: [] }, route("nobody"), json("not an object")]) {
+    const { client } = fakeClient(routerResponse, reply("ok"));
+    const result = await answer({ client, team, faq: FAQ, question: "x" });
+    assert.equal(result.agentId, "kak-liza");
+  }
 });
 
-test("a response with no text gets the fallback reply", async () => {
-  const { client } = fakeClient({ stop_reason: "end_turn", content: [{ type: "thinking", thinking: "" }] });
-  assert.equal(await answer({ client, faq: FAQ, question: "x" }), FALLBACK_REPLY);
+test("an agent that declines or returns no reply gets the fallback reply, marked for staff", async () => {
+  for (const agentResponse of [{ stop_reason: "refusal", content: [] }, json({ balasan: "  " }), { stop_reason: "end_turn", content: [{ type: "text", text: "{broken" }] }]) {
+    const { client } = fakeClient(route("kak-liza"), agentResponse);
+    const result = await answer({ client, team, faq: FAQ, question: "x" });
+    assert.equal(result.reply, FALLBACK_REPLY);
+    assert.equal(result.refusal, true);
+    assert.equal(result.perluStaf, true);
+  }
+});
+
+test("a reply served by a fallback model is marked", async () => {
+  const served = json({ balasan: "ok", maklumat_tiada: false, perlu_staf: false });
+  served.usage = { input_tokens: 1, output_tokens: 1, iterations: [{ type: "fallback_message" }] };
+  const { client } = fakeClient(route("kak-liza"), served);
+  const result = await answer({ client, team, faq: FAQ, question: "x" });
+  assert.equal(result.fallbackUsed, true);
 });

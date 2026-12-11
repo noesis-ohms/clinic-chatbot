@@ -1,5 +1,6 @@
 import type Anthropic from "@anthropic-ai/sdk";
-import { buildSystemPrompt, FALLBACK_REPLY } from "./prompt.ts";
+import { DEFAULT_AGENT_ID, findAgent, type AgentTeam } from "./agents.ts";
+import { buildAgentPrompt, buildRouterPrompt, FALLBACK_REPLY } from "./prompt.ts";
 
 export const MODEL = "claude-opus-5-5";
 
@@ -10,6 +11,8 @@ const MAX_HISTORY_MESSAGES = 10;
 export interface ChatTurn {
   role: "user" | "assistant";
   text: string;
+  /** For assistant turns: the agent who wrote it. */
+  agentId?: string;
 }
 
 /** The part of the Anthropic client the bot uses, so tests can pass a fake. */
@@ -17,34 +20,153 @@ export interface MessagesClient {
   beta: { messages: Pick<Anthropic["beta"]["messages"], "create"> };
 }
 
+export interface TokenUsage {
+  input: number;
+  output: number;
+  cacheRead: number;
+  cacheWrite: number;
+}
+
+export interface BotReply {
+  reply: string;
+  agentId: string;
+  /** The router judged the message to suggest an emergency. */
+  kecemasan: boolean;
+  /** The patient asked something the FAQ does not answer. */
+  maklumatTiada: boolean;
+  /** The patient needs a person, for example to book or to complain. */
+  perluStaf: boolean;
+  /** A model declined and the fallback reply was sent. */
+  refusal: boolean;
+  /** A fallback model served at least one of the two requests. */
+  fallbackUsed: boolean;
+  usage: TokenUsage;
+}
+
 export interface AnswerInput {
   client: MessagesClient;
+  team: AgentTeam;
   faq: string;
   question: string;
   history?: ChatTurn[];
 }
 
-export async function answer({ client, faq, question, history = [] }: AnswerInput): Promise<string> {
-  const response = await client.beta.messages.create({
-    model: MODEL,
+type CreateParams = Parameters<MessagesClient["beta"]["messages"]["create"]>[0];
+type Message = Anthropic.Beta.BetaMessage;
+
+/** Settings both requests share. On a decline, the API retries on a fallback model in the same call. */
+const COMMON = {
+  model: MODEL,
+  betas: ["server-side-fallback-2026-07-01"],
+  fallbacks: "default",
+} satisfies Partial<CreateParams>;
+
+const ANSWER_SCHEMA = {
+  type: "object",
+  properties: {
+    balasan: { type: "string" },
+    maklumat_tiada: { type: "boolean" },
+    perlu_staf: { type: "boolean" },
+  },
+  required: ["balasan", "maklumat_tiada", "perlu_staf"],
+  additionalProperties: false,
+};
+
+export async function answer({ client, team, faq, question, history = [] }: AnswerInput): Promise<BotReply> {
+  const recent = recentHistory(history);
+  const messages = recent.map((turn) => ({ role: turn.role, content: turn.text }));
+  const previousAgentId = recent.findLast((turn) => turn.role === "assistant")?.agentId;
+
+  const route = await routeMessage(client, team, recent, question, previousAgentId);
+  const agent = findAgent(team, route.agentId);
+
+  // Tell the agent who answered last, so a new agent introduces itself on a handover.
+  const handover = previousAgentId
+    ? [{ role: "system" as const, content: `Mesej sebelum ini dijawab oleh ${findAgent(team, previousAgentId).nama}.` }]
+    : [];
+
+  const response = await create(client, {
+    ...COMMON,
     max_tokens: 16000,
-    // If the model declines a request, the API retries it on a fallback model in the same call.
-    betas: ["server-side-fallback-2026-07-01"],
-    fallbacks: "default",
-    output_config: { effort: "low" },
-    system: [{ type: "text", text: buildSystemPrompt(faq), cache_control: { type: "ephemeral" } }],
+    output_config: { effort: "low", format: { type: "json_schema", schema: ANSWER_SCHEMA } },
+    system: [{ type: "text", text: buildAgentPrompt(agent, team.sharedRules, faq), cache_control: { type: "ephemeral" } }],
+    messages: [...messages, { role: "user", content: question }, ...handover],
+  });
+
+  const usage = addUsage(route.usage, readUsage(response));
+  const fallbackUsed = route.fallbackUsed || servedByFallback(response);
+  const parsed = response.stop_reason === "refusal" ? null : parseJson(response);
+  const reply = typeof parsed?.balasan === "string" ? parsed.balasan.trim() : "";
+
+  if (!reply) {
+    return { reply: FALLBACK_REPLY, agentId: agent.id, kecemasan: route.kecemasan, maklumatTiada: false, perluStaf: true, refusal: true, fallbackUsed, usage };
+  }
+  return {
+    reply,
+    agentId: agent.id,
+    kecemasan: route.kecemasan,
+    maklumatTiada: parsed?.maklumat_tiada === true,
+    perluStaf: parsed?.perlu_staf === true,
+    refusal: false,
+    fallbackUsed,
+    usage,
+  };
+}
+
+interface Route {
+  agentId: string;
+  kecemasan: boolean;
+  fallbackUsed: boolean;
+  usage: TokenUsage;
+}
+
+/** Picks which agent answers. Falls back to the default agent if the router gives no usable answer. */
+async function routeMessage(
+  client: MessagesClient,
+  team: AgentTeam,
+  recent: ChatTurn[],
+  question: string,
+  previousAgentId: string | undefined,
+): Promise<Route> {
+  const ids = team.agents.map((agent) => agent.id);
+  const transcript = recent
+    .map((turn) => `${turn.role === "user" ? "Pesakit" : findAgent(team, turn.agentId).nama}: ${turn.text}`)
+    .join("\n");
+
+  const response = await create(client, {
+    ...COMMON,
+    max_tokens: 4000,
+    output_config: {
+      effort: "low",
+      format: {
+        type: "json_schema",
+        schema: {
+          type: "object",
+          properties: { ejen: { type: "string", enum: ids }, kecemasan: { type: "boolean" } },
+          required: ["ejen", "kecemasan"],
+          additionalProperties: false,
+        },
+      },
+    },
+    system: [{ type: "text", text: buildRouterPrompt(team.agents), cache_control: { type: "ephemeral" } }],
     messages: [
-      ...recentHistory(history).map((turn) => ({ role: turn.role, content: turn.text })),
-      { role: "user" as const, content: question },
+      {
+        role: "user",
+        content:
+          `<perbualan_sebelum>\n${transcript || "(tiada)"}\n</perbualan_sebelum>\n` +
+          `<pembantu_semasa>${previousAgentId ?? "(tiada)"}</pembantu_semasa>\n` +
+          `<mesej_terakhir>\n${question}\n</mesej_terakhir>`,
+      },
     ],
   });
 
-  if (response.stop_reason === "refusal") return FALLBACK_REPLY;
-  const text = response.content
-    .flatMap((block) => (block.type === "text" ? [block.text] : []))
-    .join("")
-    .trim();
-  return text || FALLBACK_REPLY;
+  const parsed = response.stop_reason === "refusal" ? null : parseJson(response);
+  const agentId = typeof parsed?.ejen === "string" && ids.includes(parsed.ejen) ? parsed.ejen : DEFAULT_AGENT_ID;
+  return { agentId, kecemasan: parsed?.kecemasan === true, fallbackUsed: servedByFallback(response), usage: readUsage(response) };
+}
+
+async function create(client: MessagesClient, params: CreateParams): Promise<Message> {
+  return (await client.beta.messages.create({ ...params, stream: false })) as Message;
 }
 
 /** The newest messages, starting from a user message as the API requires. */
@@ -52,4 +174,32 @@ function recentHistory(history: ChatTurn[]): ChatTurn[] {
   const recent = history.slice(-MAX_HISTORY_MESSAGES);
   const firstUser = recent.findIndex((turn) => turn.role === "user");
   return firstUser === -1 ? [] : recent.slice(firstUser);
+}
+
+function parseJson(response: Message): Record<string, unknown> | null {
+  const text = response.content.flatMap((block) => (block.type === "text" ? [block.text] : [])).join("");
+  try {
+    const value: unknown = JSON.parse(text);
+    return value && typeof value === "object" ? (value as Record<string, unknown>) : null;
+  } catch {
+    return null;
+  }
+}
+
+function servedByFallback(response: Message): boolean {
+  return (response.usage?.iterations ?? []).some((entry) => entry.type === "fallback_message");
+}
+
+function readUsage(response: Message): TokenUsage {
+  const usage = response.usage;
+  return {
+    input: usage?.input_tokens ?? 0,
+    output: usage?.output_tokens ?? 0,
+    cacheRead: usage?.cache_read_input_tokens ?? 0,
+    cacheWrite: usage?.cache_creation_input_tokens ?? 0,
+  };
+}
+
+function addUsage(a: TokenUsage, b: TokenUsage): TokenUsage {
+  return { input: a.input + b.input, output: a.output + b.output, cacheRead: a.cacheRead + b.cacheRead, cacheWrite: a.cacheWrite + b.cacheWrite };
 }

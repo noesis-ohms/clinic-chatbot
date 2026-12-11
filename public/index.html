@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html lang="ms">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Dashboard chatbot klinik</title>
+  <link rel="stylesheet" href="dashboard.css">
+  <script src="dashboard.js" defer></script>
+</head>
+<body>
+  <main class="viz-root">
+    <header class="page-head">
+      <div>
+        <h1>Dashboard chatbot klinik</h1>
+        <p class="subtle" id="updated">Memuatkan…</p>
+      </div>
+      <div class="filters" role="radiogroup" aria-label="Julat masa" id="range"></div>
+    </header>
+
+    <p class="error-banner" id="load-error" hidden></p>
+
+    <div id="content">
+      <section class="overview" aria-label="Ringkasan">
+        <div class="hero card">
+          <span class="label">Perbualan</span>
+          <span class="hero-value" id="hero-conversations">–</span>
+          <span class="subtle" id="hero-messages"></span>
+        </div>
+        <div class="tiles" id="tiles"></div>
+      </section>
+
+      <section class="card">
+        <div class="card-head">
+          <h2>Mesej sehari mengikut ejen</h2>
+          <ul class="legend" id="legend"></ul>
+        </div>
+        <div class="chart" id="daily-chart"></div>
+        <details class="table-view">
+          <summary>Lihat sebagai jadual</summary>
+          <div id="daily-table"></div>
+        </details>
+      </section>
+
+      <section class="card">
+        <h2>Prestasi ejen</h2>
+        <div id="agent-bars"></div>
+        <details class="table-view">
+          <summary>Lihat sebagai jadual</summary>
+          <div id="agent-table"></div>
+        </details>
+      </section>
+
+      <section class="card">
+        <h2>Perlu tindakan staf</h2>
+        <p class="subtle">Kecemasan, aduan, temujanji dan permintaan bercakap dengan staf.</p>
+        <div id="flagged"></div>
+      </section>
+
+      <section class="card">
+        <h2>Soalan yang tiada dalam FAQ</h2>
+        <p class="subtle">Tambah jawapan untuk soalan ini dalam faq.md.</p>
+        <div id="gaps"></div>
+      </section>
+
+      <section class="card">
+        <h2>Mesej terkini</h2>
+        <div id="recent"></div>
+      </section>
+    </div>
+    <div class="tooltip" id="tooltip" role="status" hidden></div>
+  </main>
+</body>
+</html>
