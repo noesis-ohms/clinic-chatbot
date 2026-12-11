@@ -37,6 +37,22 @@ cp .env.example .env
 Put your Claude API key in `.env`, then fill in `faq.md`: replace every `[ISI: ...]`
 with the clinic's real details. The bot says it doesn't know anything left unfilled.
 
+## Update prices
+
+Prices, medicines and panels come from the clinic system's exports. Export the
+service listing (XLSX), inventory listing (CSV) and coverage payor report (XLSX),
+then run, with the branch name as it appears in the exports:
+
+```bash
+npm run import-harga -- --cawangan "KLINIK TERATAI AL-FATIH" --servis service_listing_report.xlsx --ubat inventory_listing_report.csv --panel coverage_payor_report.xlsx
+```
+
+This rewrites only the marked sections of `faq.md`. It leaves out panel billing
+codes, payment steps, promotions and discounts, items not for sale, controlled
+medicines, and anything priced at zero, and prints what it left out so you can
+check. Cost prices and stock are never copied. Keep the exports themselves out of
+the repository.
+
 ## Try it
 
 ```bash
@@ -96,3 +112,4 @@ npm run typecheck
 | `src/log.ts` | Writes and reads the chat log, masking personal details. |
 | `src/stats.ts`, `src/dashboard.ts`, `public/` | The dashboard. |
 | `src/cli.ts` | Terminal chat for trying the bot. |
+| `src/import-harga.ts` | Puts prices and panels from the clinic system's exports into `faq.md`. |

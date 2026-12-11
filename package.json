@@ -10,13 +10,15 @@
     "dashboard": "node --env-file-if-exists=.env src/dashboard.ts",
     "test": "node --test 'tests/*.test.ts'",
     "typecheck": "tsc --noEmit",
-    "demo-log": "node src/demo-log.ts"
+    "demo-log": "node src/demo-log.ts",
+    "import-harga": "node src/import-harga.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.18.0"
   },
   "devDependencies": {
     "@types/node": "^24.19.4",
+    "exceljs": "^4.4.0",
     "typescript": "^7.0.2"
   }
 }
