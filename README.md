@@ -101,6 +101,29 @@ npm test
 npm run typecheck
 ```
 
+## Run the dashboard on a VPS
+
+On an Ubuntu or Debian server, as root:
+
+```bash
+git clone -b claude/magical-mccarthy-tac0g1 https://github.com/noesis-ohms/clinic-chatbot.git /opt/clinic-chatbot
+```
+
+```bash
+bash /opt/clinic-chatbot/deploy/setup-vps.sh
+```
+
+The repository is private, so git asks for your GitHub username and a personal
+access token. The script installs Node 24 if needed and runs the dashboard as the
+`clinic-dashboard` systemd service under its own user, listening on 127.0.0.1:3001
+only. Run it again to update. To open the dashboard, tunnel from your computer:
+
+```bash
+ssh -L 3001:127.0.0.1:3001 root@your-server
+```
+
+then browse http://localhost:3001.
+
 ## How it works
 
 | File | What it does |

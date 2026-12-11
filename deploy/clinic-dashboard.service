@@ -1,0 +1,17 @@
+[Unit]
+Description=Clinic chatbot dashboard
+After=network.target
+
+[Service]
+User=@USER@
+WorkingDirectory=@DIR@
+ExecStart=@NODE@ --env-file-if-exists=.env src/dashboard.ts
+Restart=on-failure
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+ReadWritePaths=@DIR@/data
+
+[Install]
+WantedBy=multi-user.target
