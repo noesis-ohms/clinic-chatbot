@@ -1,4 +1,5 @@
-# Runs the dashboard behind the VPS's existing Traefik, at https://DASHBOARD_HOST/dashboard/.
+# Runs the dashboard behind the VPS's existing Traefik, at https://DASHBOARD_HOST/dashboard/,
+# and, once deploy/setup-whatsapp.sh has stored its keys, the WhatsApp bot at /whatsapp/webhook.
 # deploy/setup-docker.sh writes the values below into .env. When Traefik runs on a
 # Docker network rather than the host's, it also adds deploy/traefik-network.yml.
 services:
@@ -19,6 +20,27 @@ services:
       - traefik.http.middlewares.klinik-dashboard-slash.redirectregex.replacement=$${1}/
       - traefik.http.middlewares.klinik-dashboard-strip.stripprefix.prefixes=/dashboard
       - traefik.http.services.klinik-dashboard.loadbalancer.server.port=3001
+
+  whatsapp:
+    build: .
+    profiles: [whatsapp]
+    restart: unless-stopped
+    command: ["node", "src/whatsapp.ts"]
+    environment:
+      PORT: "3002"
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      WHATSAPP_TOKEN: ${WHATSAPP_TOKEN:-}
+      WHATSAPP_PHONE_NUMBER_ID: ${WHATSAPP_PHONE_NUMBER_ID:-}
+      WHATSAPP_APP_SECRET: ${WHATSAPP_APP_SECRET:-}
+      WHATSAPP_VERIFY_TOKEN: ${WHATSAPP_VERIFY_TOKEN:-}
+    volumes:
+      - chatdata:/app/data
+    labels:
+      - traefik.enable=true
+      - traefik.http.routers.klinik-whatsapp.rule=Host(`${DASHBOARD_HOST}`) && PathPrefix(`/whatsapp/`)
+      - traefik.http.routers.klinik-whatsapp.entrypoints=websecure
+      - traefik.http.routers.klinik-whatsapp.tls.certresolver=letsencrypt
+      - traefik.http.services.klinik-whatsapp.loadbalancer.server.port=3002
 
 volumes:
   chatdata:

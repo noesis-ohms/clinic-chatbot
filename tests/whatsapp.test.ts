@@ -1,0 +1,117 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { createHmac } from "node:crypto";
+import type { AddressInfo } from "node:net";
+import type { BotReply, ChatTurn } from "../src/bot.ts";
+import type { ChatRecord } from "../src/log.ts";
+import { createWebhookServer, parseWebhook, validSignature, WhatsAppBot, type IncomingWhatsApp } from "../src/whatsapp.ts";
+
+const reply = (text: string): BotReply => ({
+  reply: text, agentId: "kak-liza", kecemasan: false, maklumatTiada: false, perluStaf: false, refusal: false,
+  fallbackUsed: false, usage: { input: 1, output: 1, cacheRead: 0, cacheWrite: 0 },
+});
+
+function setup(getReply?: (q: string, h: ChatTurn[]) => Promise<BotReply>) {
+  const sent: [string, string][] = [];
+  const logged: ChatRecord[] = [];
+  const histories: number[] = [];
+  let now = 1_000_000;
+  const bot = new WhatsAppBot({
+    getReply: getReply ?? (async (q, h) => { histories.push(h.length); return reply(`jawapan: ${q}`); }),
+    send: async (to, text) => { sent.push([to, text]); },
+    log: (record) => logged.push(record),
+    pseudonym: (from) => `p(${from})`,
+    now: () => now,
+  });
+  return { bot, sent, logged, histories, advance: (ms: number) => { now += ms; } };
+}
+const text = (id: string, body: string, from = "60123456789"): IncomingWhatsApp => ({ id, from, type: "text", text: body });
+
+test("parseWebhook reads text and other messages, ignoring status updates", () => {
+  const payload = { entry: [{ changes: [
+    { value: { messages: [{ id: "m1", from: "601", type: "text", text: { body: "Hai" } }, { id: "m2", from: "601", type: "image" }] } },
+    { value: { statuses: [{ id: "s1" }] } },
+  ] }] };
+  assert.deepEqual(parseWebhook(payload), [
+    { id: "m1", from: "601", type: "text", text: "Hai" },
+    { id: "m2", from: "601", type: "image", text: undefined },
+  ]);
+  assert.deepEqual(parseWebhook({}), []);
+  assert.deepEqual(parseWebhook(null), []);
+});
+
+test("validSignature accepts only the app secret's HMAC", () => {
+  const body = Buffer.from('{"a":1}');
+  const good = "sha256=" + createHmac("sha256", "secret").update(body).digest("hex");
+  assert.equal(validSignature(body, good, "secret"), true);
+  assert.equal(validSignature(body, good, "other"), false);
+  assert.equal(validSignature(body, undefined, "secret"), false);
+  assert.equal(validSignature(body, "sha256=abc", "secret"), false);
+});
+
+test("the bot replies, logs with a pseudonym, keeps history and skips repeats", async () => {
+  const { bot, sent, logged, histories } = setup();
+  await bot.handle(text("m1", "Pukul berapa buka?"));
+  await bot.handle(text("m1", "Pukul berapa buka?"));
+  await bot.handle(text("m2", "Sabtu?"));
+  assert.deepEqual(sent.map(([, t]) => t), ["jawapan: Pukul berapa buka?", "jawapan: Sabtu?"]);
+  assert.deepEqual(histories, [0, 2]);
+  assert.equal(logged.length, 2);
+  assert.equal(logged[0]!.channel, "whatsapp");
+  assert.equal(logged[0]!.conversationId, logged[1]!.conversationId);
+  assert.match(logged[0]!.conversationId, /^wa-p\(/);
+});
+
+test("a chat quiet for over 30 minutes starts a new conversation", async () => {
+  const { bot, logged, histories, advance } = setup();
+  await bot.handle(text("m1", "Hai"));
+  advance(31 * 60 * 1000);
+  await bot.handle(text("m2", "Hai lagi"));
+  assert.notEqual(logged[0]!.conversationId, logged[1]!.conversationId);
+  assert.deepEqual(histories, [0, 0]);
+});
+
+test("non-text messages get a text-only note and are not sent to Claude", async () => {
+  const { bot, sent, logged } = setup();
+  await bot.handle({ id: "m1", from: "601", type: "audio" });
+  assert.equal(sent.length, 1);
+  assert.match(sent[0]![1], /mesej bertulis/);
+  assert.equal(logged.length, 0);
+});
+
+test("one number is limited to 20 messages an hour, with one notice", async () => {
+  const { bot, sent, histories } = setup();
+  for (let i = 0; i < 23; i++) await bot.handle(text(`m${i}`, `soalan ${i}`));
+  assert.equal(histories.length, 20);
+  assert.equal(sent.length, 21);
+  assert.match(sent[20]![1], /terlalu banyak/);
+});
+
+test("an API failure sends the fallback reply and logs the error", async () => {
+  const { bot, sent, logged } = setup(async () => { throw new Error("boom"); });
+  await bot.handle(text("m1", "Hai"));
+  assert.match(sent[0]![1], /hubungi klinik/);
+  assert.equal(logged[0]!.error, "boom");
+});
+
+test("the webhook verifies its URL and only accepts signed posts", async () => {
+  const received: IncomingWhatsApp[] = [];
+  const server = createWebhookServer({ verifyToken: "vt", appSecret: "secret", onMessage: (m) => received.push(m) });
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+  const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+  try {
+    const ok = await fetch(`${base}/whatsapp/webhook?hub.mode=subscribe&hub.verify_token=vt&hub.challenge=123`);
+    assert.equal(ok.status, 200);
+    assert.equal(await ok.text(), "123");
+    assert.equal((await fetch(`${base}/webhook?hub.mode=subscribe&hub.verify_token=no&hub.challenge=1`)).status, 403);
+
+    const body = JSON.stringify({ entry: [{ changes: [{ value: { messages: [{ id: "m1", from: "601", type: "text", text: { body: "Hai" } }] } }] }] });
+    const sign = (secret: string) => "sha256=" + createHmac("sha256", secret).update(body).digest("hex");
+    assert.equal((await fetch(`${base}/webhook`, { method: "POST", body, headers: { "x-hub-signature-256": sign("wrong") } })).status, 401);
+    assert.equal(received.length, 0);
+    assert.equal((await fetch(`${base}/webhook`, { method: "POST", body, headers: { "x-hub-signature-256": sign("secret") } })).status, 200);
+    assert.deepEqual(received, [{ id: "m1", from: "601", type: "text", text: "Hai" }]);
+  } finally {
+    server.close();
+  }
+});

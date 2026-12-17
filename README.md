@@ -124,6 +124,26 @@ run `git -C /opt/clinic-chatbot pull` and the script again.
 For a VPS without Docker, `deploy/setup-vps.sh` installs Node and runs the dashboard
 as a systemd service instead; see the comments at its top.
 
+## WhatsApp
+
+The bot answers on WhatsApp through Meta's WhatsApp Cloud API (`src/whatsapp.ts`).
+You need a Meta app with the WhatsApp product, its Phone number ID, an access token
+and the app secret, plus a Claude API key. On the VPS, after the dashboard is set up:
+
+```bash
+bash /opt/clinic-chatbot/deploy/setup-whatsapp.sh
+```
+
+It asks for each key (typed in hidden), stores them in `.env`, starts the bot next to
+the dashboard and prints the webhook URL and verify token to enter in Meta's
+WhatsApp > Configuration page, where you also subscribe to the `messages` field.
+
+The webhook checks Meta's signature on every request. Each number's chat keeps
+its last 10 messages for 30 minutes, in memory only; one number can send 20
+messages an hour. The log stores a pseudonym, never the phone number, and masks
+IC numbers, e-mails and phone numbers in what patients write. Only text is read:
+other messages get a short note asking the patient to type.
+
 ## How it works
 
 | File | What it does |
@@ -135,4 +155,5 @@ as a systemd service instead; see the comments at its top.
 | `src/log.ts` | Writes and reads the chat log, masking personal details. |
 | `src/stats.ts`, `src/dashboard.ts`, `public/` | The dashboard. |
 | `src/cli.ts` | Terminal chat for trying the bot. |
+| `src/whatsapp.ts` | WhatsApp webhook: receives patients' messages and sends the bot's replies. |
 | `src/import-harga.ts` | Puts prices and panels from the clinic system's exports into `faq.md`. |

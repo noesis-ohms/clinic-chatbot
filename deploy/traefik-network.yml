@@ -1,6 +1,11 @@
-# Added by setup-docker.sh when Traefik runs on a Docker network: the dashboard joins it.
+# Added by setup-docker.sh when Traefik runs on a Docker network: the services join it.
 services:
   dashboard:
+    networks:
+      - proxy
+    labels:
+      - traefik.docker.network=${TRAEFIK_NETWORK}
+  whatsapp:
     networks:
       - proxy
     labels:
