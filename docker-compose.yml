@@ -1,5 +1,6 @@
 # Runs the dashboard behind the VPS's existing Traefik, at https://DASHBOARD_HOST/dashboard/.
-# deploy/setup-docker.sh writes the values below into .env.
+# deploy/setup-docker.sh writes the values below into .env. When Traefik runs on a
+# Docker network rather than the host's, it also adds deploy/traefik-network.yml.
 services:
   dashboard:
     build: .
@@ -8,11 +9,8 @@ services:
       DASHBOARD_PASSWORD: ${DASHBOARD_PASSWORD:?run deploy/setup-docker.sh first}
     volumes:
       - chatdata:/app/data
-    networks:
-      - proxy
     labels:
       - traefik.enable=true
-      - traefik.docker.network=${TRAEFIK_NETWORK}
       - traefik.http.routers.klinik-dashboard.rule=Host(`${DASHBOARD_HOST}`) && (Path(`/dashboard`) || PathPrefix(`/dashboard/`))
       - traefik.http.routers.klinik-dashboard.entrypoints=websecure
       - traefik.http.routers.klinik-dashboard.tls.certresolver=letsencrypt
@@ -25,7 +23,3 @@ services:
 volumes:
   chatdata:
 
-networks:
-  proxy:
-    external: true
-    name: ${TRAEFIK_NETWORK}

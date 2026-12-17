@@ -8,7 +8,7 @@ cd "$(dirname "$0")/.."
 traefik=$(docker ps --format '{{.Names}}' | grep -m1 -i traefik || true)
 [ -n "$traefik" ] || { echo "No running Traefik container found."; exit 1; }
 
-# Traefik reaches containers over a network it is on: prefer one named after it.
+# The network Traefik is on: prefer one named after it.
 networks=$(docker inspect "$traefik" --format '{{range $k,$v := .NetworkSettings.Networks}}{{$k}} {{end}}')
 network=$(printf '%s\n' $networks | grep -m1 -i traefik || printf '%s\n' $networks | head -1)
 
@@ -20,7 +20,14 @@ host="${DASHBOARD_HOST:-$(docker ps -q | xargs docker inspect --format '{{range 
 touch .env
 chmod 600 .env
 set_var() { sed -i "/^$1=/d" .env; echo "$1=$2" >> .env; }
-set_var TRAEFIK_NETWORK "$network"
+# A Traefik on the host's network reaches the dashboard on its own network; otherwise the dashboard joins Traefik's.
+if [ -z "$network" ] || [ "$network" = host ]; then
+  sed -i '/^TRAEFIK_NETWORK=/d' .env
+  set_var COMPOSE_FILE docker-compose.yml
+else
+  set_var TRAEFIK_NETWORK "$network"
+  set_var COMPOSE_FILE docker-compose.yml:deploy/traefik-network.yml
+fi
 set_var DASHBOARD_HOST "$host"
 # The chat log holds patients' messages, so the dashboard always asks for a password.
 grep -q '^DASHBOARD_PASSWORD=.' .env || set_var DASHBOARD_PASSWORD "$(openssl rand -base64 18 | tr -d '/+=')"

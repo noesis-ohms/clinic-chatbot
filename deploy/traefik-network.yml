@@ -1,0 +1,12 @@
+# Added by setup-docker.sh when Traefik runs on a Docker network: the dashboard joins it.
+services:
+  dashboard:
+    networks:
+      - proxy
+    labels:
+      - traefik.docker.network=${TRAEFIK_NETWORK}
+
+networks:
+  proxy:
+    external: true
+    name: ${TRAEFIK_NETWORK}
