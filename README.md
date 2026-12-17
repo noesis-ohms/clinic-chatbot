@@ -113,10 +113,21 @@ git clone -b claude/magical-mccarthy-tac0g1 https://github.com/noesis-ohms/clini
 bash /opt/clinic-chatbot/deploy/setup-vps.sh
 ```
 
+To open the dashboard at a web address, first point a domain's DNS A record at the
+VPS, then run the script with it instead:
+
+```bash
+DOMAIN=dashboard.example.com bash /opt/clinic-chatbot/deploy/setup-vps.sh
+```
+
+It serves https://dashboard.example.com through nginx (if the VPS already runs it)
+or Caddy, with a free certificate, and prints a generated password.
+
 The repository is private, so git asks for your GitHub username and a personal
 access token. The script installs Node 24 if needed and runs the dashboard as the
-`clinic-dashboard` systemd service under its own user, listening on 127.0.0.1:3001
-only. Run it again to update. To open the dashboard, tunnel from your computer:
+`clinic-dashboard` systemd service under its own user, listening on 127.0.0.1:3001.
+Run it again to update. Without `DOMAIN`, open the dashboard through a tunnel from
+your computer:
 
 ```bash
 ssh -L 3001:127.0.0.1:3001 root@your-server
