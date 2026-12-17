@@ -1,4 +1,4 @@
-// Dashboard for the clinic chatbot. Reads /api/stats and draws everything with plain DOM and SVG.
+// Dashboard for the clinic chatbot. Reads api/stats (relative, so it also works under a path prefix such as /dashboard/) and draws everything with plain DOM and SVG.
 // Every piece of text from the log is inserted with textContent, never as HTML.
 "use strict";
 
@@ -335,7 +335,7 @@ async function load() {
   const content = $("content");
   content.classList.add("loading");
   try {
-    const response = await fetch(`/api/stats?range=${encodeURIComponent(range)}`, { cache: "no-store" });
+    const response = await fetch(`api/stats?range=${encodeURIComponent(range)}`, { cache: "no-store" });
     if (!response.ok) throw new Error(`HTTP ${response.status}`);
     latest = await response.json();
     render(latest);

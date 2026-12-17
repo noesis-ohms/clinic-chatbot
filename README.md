@@ -103,37 +103,26 @@ npm run typecheck
 
 ## Run the dashboard on a VPS
 
-On an Ubuntu or Debian server, as root:
+On a VPS that already runs Traefik in Docker (as Hostinger's Docker templates do),
+as root:
 
 ```bash
 git clone -b claude/magical-mccarthy-tac0g1 https://github.com/noesis-ohms/clinic-chatbot.git /opt/clinic-chatbot
 ```
 
 ```bash
-bash /opt/clinic-chatbot/deploy/setup-vps.sh
+bash /opt/clinic-chatbot/deploy/setup-docker.sh
 ```
-
-To open the dashboard at a web address, first point a domain's DNS A record at the
-VPS, then run the script with it instead:
-
-```bash
-DOMAIN=dashboard.example.com bash /opt/clinic-chatbot/deploy/setup-vps.sh
-```
-
-It serves https://dashboard.example.com through nginx (if the VPS already runs it)
-or Caddy, with a free certificate, and prints a generated password.
 
 The repository is private, so git asks for your GitHub username and a personal
-access token. The script installs Node 24 if needed and runs the dashboard as the
-`clinic-dashboard` systemd service under its own user, listening on 127.0.0.1:3001.
-Run it again to update. Without `DOMAIN`, open the dashboard through a tunnel from
-your computer:
+access token (read-only access to this repository is enough). The script finds
+Traefik's network and the host name it already serves, writes them and a generated
+password into `.env`, and starts the dashboard at `https://<that host>/dashboard/`.
+It prints the link and password. The chat log is kept in a Docker volume. To update,
+run `git -C /opt/clinic-chatbot pull` and the script again.
 
-```bash
-ssh -L 3001:127.0.0.1:3001 root@your-server
-```
-
-then browse http://localhost:3001.
+For a VPS without Docker, `deploy/setup-vps.sh` installs Node and runs the dashboard
+as a systemd service instead; see the comments at its top.
 
 ## How it works
 
