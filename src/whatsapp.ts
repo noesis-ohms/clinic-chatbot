@@ -3,7 +3,7 @@ import { createHmac, timingSafeEqual } from "node:crypto";
 import { createServer, type IncomingMessage, type Server } from "node:http";
 import { parseArgs } from "node:util";
 import { loadAgentTeam } from "./agents.ts";
-import { answer, DEFAULT_MODEL, type BotReply, type ChatTurn, type SebabStaf, type Susulan, type Tempahan } from "./bot.ts";
+import { answer, DEFAULT_MODEL, type BotReply, type ChatTurn, type Jejak, type Langkah, type SebabStaf, type Susulan, type Tempahan } from "./bot.ts";
 import { smtpMailer, staffEmail, type StaffCase } from "./emel.ts";
 import { appointmentUpdateText, bookingContext, bookingReply, fatihBooker, readAppointmentUpdate, validBookingDate, type AppointmentUpdate, type BookingStatus } from "./fatih.ts";
 import { kandunganPaths, kandunganReader } from "./kandungan.ts";
@@ -114,9 +114,11 @@ interface Chat {
 
 export interface WhatsAppBotOptions {
   /** Gets the bot's reply; throws when the Claude API call fails. */
-  getReply: (question: string, history: ChatTurn[]) => Promise<BotReply>;
-  /** Sends a text message to a WhatsApp number. */
-  send: (to: string, text: string) => Promise<void>;
+  getReply: (question: string, history: ChatTurn[], onLangkah?: (langkah: Langkah) => void) => Promise<BotReply>;
+  /** Sends a text message to a WhatsApp number; a bot reply comes with how it was made. */
+  send: (to: string, text: string, jejak?: Jejak) => Promise<void>;
+  /** What the bot is doing for this number right now (null when done), for the dashboard. */
+  langkah?: (from: string, langkah: Langkah | null) => void;
   /** Stores one exchange in the chat log. */
   log: (record: ChatRecord) => void;
   /** Turns a phone number into a stable id for the log that does not reveal the number. */
@@ -243,7 +245,7 @@ export class WhatsAppBot {
 
     const base = { ts: new Date(now).toISOString(), conversationId: chat.conversationId, channel: "whatsapp", question };
     try {
-      const { tempahan, ...result } = await getReply(question, chat.history);
+      const { tempahan, jejak, ...result } = await getReply(question, chat.history, (l) => this.options.langkah?.(message.from, l));
       let status: BookingStatus | undefined;
       if (tempahan && this.options.book) {
         status = validBookingDate(tempahan.tarikh, new Date(now)) ? await this.options.book(message.from, message.id, tempahan) : "invalid";
@@ -253,7 +255,12 @@ export class WhatsAppBot {
           result.sebabStaf = "temujanji";
         }
       }
-      await send(message.from, result.reply.slice(0, MAX_TEXT));
+      if (jejak && status) {
+        jejak.semakan.tempahan = status;
+        jejak.semakan.perluStaf = result.perluStaf;
+      }
+      this.options.langkah?.(message.from, null);
+      await send(message.from, result.reply.slice(0, MAX_TEXT), jejak);
       chat.history.push({ role: "user", text: question }, { role: "assistant", text: result.reply, agentId: result.agentId });
       chat.history.splice(0, Math.max(0, chat.history.length - MAX_HISTORY));
       const needsStaff = result.perluStaf || result.kecemasan;
@@ -263,6 +270,7 @@ export class WhatsAppBot {
       });
       await this.followUp(chat, message, result, now);
     } catch (error) {
+      this.options.langkah?.(message.from, null);
       const reason = error instanceof Error ? error.message : String(error);
       log({
         ...base, agentId: "", reply: "", kecemasan: false, maklumatTiada: false, perluStaf: false,
@@ -450,11 +458,11 @@ if (import.meta.main) {
   const inbox = new Inbox(values.inbox);
   // Docker stops the bot with SIGTERM: exit normally so the inbox's last changes are written.
   for (const signal of ["SIGTERM", "SIGINT"] as const) process.once(signal, () => process.exit(0));
-  const send = async (to: string, text: string): Promise<void> => {
+  const send = async (to: string, text: string, jejak?: Jejak): Promise<void> => {
     try {
-      inbox.outgoing(to, text, "bot", await sendRaw(to, text));
+      inbox.outgoing(to, text, "bot", await sendRaw(to, text), false, undefined, jejak);
     } catch (error) {
-      inbox.outgoing(to, text, "bot", undefined, true);
+      inbox.outgoing(to, text, "bot", undefined, true, undefined, jejak);
       throw error;
     }
   };
@@ -484,7 +492,8 @@ if (import.meta.main) {
     : undefined;
   console.log(book ? "Appointment booking through Fatih: on" : "Appointment booking through Fatih: off");
   const bot = new WhatsAppBot({
-    getReply: (question, history) => answer({
+    langkah: (from, l) => inbox.langkah(from, l),
+    getReply: (question, history, onLangkah) => answer({ onLangkah,
       client, team, faq: readFaq(), gaya: readGaya(), question, history, model, booking: book ? bookingContext() : undefined, otak: readOtak(),
       jadual: notaRoster(readRoster()),
     }),

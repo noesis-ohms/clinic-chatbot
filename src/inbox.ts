@@ -2,6 +2,7 @@ import { randomUUID, timingSafeEqual } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import { dirname } from "node:path";
+import type { Jejak, Langkah } from "./bot.ts";
 
 // The inbox: every WhatsApp chat (patient, bot and staff messages), so staff can read and answer from the dashboard.
 // The WhatsApp service owns it and is the only writer. The dashboard reaches it through a small internal API.
@@ -30,6 +31,16 @@ export interface InboxMessage {
   tanda?: Tanda;
   /** For staff replies: who wrote it. */
   oleh?: string;
+  /** For bot replies: how the reply was made (src/bot.ts). */
+  jejak?: Jejak;
+}
+
+/** What the bot is doing for a chat right now, as the dashboard shows it. */
+export interface Sedang {
+  tahap: "penyambut" | "ejen";
+  ejen?: string;
+  nama?: string;
+  sejak: string;
 }
 
 export interface InboxChat {
@@ -50,6 +61,7 @@ export interface ChatSummary {
   belumBaca: number;
   stafAktif: boolean;
   bolehBalas: boolean;
+  sedang: Sedang | null;
 }
 
 const MEDIA_LABELS: Record<string, string> = {
@@ -65,6 +77,7 @@ const TANDA_ORDER: Record<Tanda, number> = { dihantar: 1, sampai: 2, dibaca: 3, 
 
 export class Inbox {
   private chats = new Map<string, InboxChat>();
+  private sedang = new Map<string, Sedang>();
   private readonly path: string | null;
   private readonly now: () => number;
   private saveTimer: NodeJS.Timeout | null = null;
@@ -96,11 +109,12 @@ export class Inbox {
   }
 
   /** A message the bot or staff sent (or tried to send). */
-  outgoing(phone: string, teks: string, dari: "bot" | "staf", waId?: string, failed = false, oleh?: string): InboxMessage {
+  outgoing(phone: string, teks: string, dari: "bot" | "staf", waId?: string, failed = false, oleh?: string, jejak?: Jejak): InboxMessage {
     const chat = this.chatFor(phone);
     const message: InboxMessage = { id: randomUUID(), dari, teks: teks.slice(0, MAX_TEXT), ts: this.iso(), tanda: failed ? "gagal" : "dihantar" };
     if (waId) message.waId = waId;
     if (oleh) message.oleh = oleh.slice(0, 80);
+    if (jejak && dari === "bot") message.jejak = jejak;
     this.push(chat, message);
     if (dari === "staf") {
       chat.stafHingga = new Date(this.now() + STAFF_HOLD_MS).toISOString();
@@ -154,6 +168,18 @@ export class Inbox {
     return true;
   }
 
+  /** The bot started a step for this number, or finished (null). Kept in memory only. */
+  langkah(phone: string, langkah: Langkah | null): void {
+    if (!langkah) this.sedang.delete(phone);
+    else this.sedang.set(phone, { ...langkah, sejak: this.iso() });
+  }
+
+  private sedangFor(phone: string): Sedang | null {
+    const s = this.sedang.get(phone);
+    // A step older than two minutes is a reply that never finished.
+    return s && this.now() - Date.parse(s.sejak) < 120_000 ? s : null;
+  }
+
   list(): ChatSummary[] {
     this.prune();
     return [...this.chats.values()]
@@ -164,13 +190,14 @@ export class Inbox {
         belumBaca: chat.belumBaca,
         stafAktif: this.staffActive(chat.phone),
         bolehBalas: this.canReply(chat.phone),
+        sedang: this.sedangFor(chat.phone),
       }))
       .sort((a, b) => (b.akhir?.ts ?? "").localeCompare(a.akhir?.ts ?? ""));
   }
 
-  get(phone: string): (InboxChat & { stafAktif: boolean; bolehBalas: boolean }) | null {
+  get(phone: string): (InboxChat & { stafAktif: boolean; bolehBalas: boolean; sedang: Sedang | null }) | null {
     const chat = this.chats.get(phone);
-    return chat ? { ...chat, stafAktif: this.staffActive(phone), bolehBalas: this.canReply(phone) } : null;
+    return chat ? { ...chat, stafAktif: this.staffActive(phone), bolehBalas: this.canReply(phone), sedang: this.sedangFor(phone) } : null;
   }
 
   private chatFor(phone: string, name?: string): InboxChat {

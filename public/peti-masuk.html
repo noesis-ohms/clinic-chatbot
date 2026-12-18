@@ -43,6 +43,13 @@
         </header>
 
         <div class="messages" id="messages" aria-live="polite"></div>
+        <div class="sedang" id="sedang" role="status" hidden>
+          <span class="langkah" data-l="penyambut">Penyambut</span>
+          <span class="garis" aria-hidden="true"></span>
+          <span class="langkah" data-l="ejen" id="sedang-ejen">Agent</span>
+          <span class="garis" aria-hidden="true"></span>
+          <span class="langkah" data-l="hantar">Hantar</span>
+        </div>
 
         <p class="banner" id="chat-error" role="status" hidden></p>
         <form class="composer" id="composer">
@@ -56,5 +63,16 @@
     </section>
   </div>
   </div>
+
+  <dialog class="aliran" id="aliran" aria-labelledby="aliran-tajuk">
+    <header>
+      <div>
+        <h2 id="aliran-tajuk">Aliran jawapan</h2>
+        <p id="aliran-info"></p>
+      </div>
+      <button type="button" class="tutup" id="aliran-tutup" aria-label="Tutup">✕</button>
+    </header>
+    <div class="kanvas" id="kanvas"></div>
+  </dialog>
 </body>
 </html>

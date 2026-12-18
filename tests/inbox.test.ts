@@ -186,3 +186,26 @@ test("dashboard passes inbox requests on, with the dashboard header for changes"
     await Promise.all([backend.close(), dash.close(), off.close()]);
   }
 });
+
+test("a bot reply keeps how it was made; the bot's current step shows until it is done", () => {
+  let now = Date.parse("2026-12-19T02:00:00Z");
+  const inbox = new Inbox(null, () => now);
+  inbox.incoming({ id: "w1", from: "60111", type: "text", text: "Hai" });
+  inbox.langkah("60111", { tahap: "ejen", ejen: "kak-liza", nama: "Kak Liza" });
+  assert.equal(inbox.get("60111")!.sedang?.nama, "Kak Liza");
+  assert.equal(inbox.list()[0]!.sedang?.tahap, "ejen");
+  now += 121_000; // a step that never finished stops showing
+  assert.equal(inbox.get("60111")!.sedang, null);
+  inbox.langkah("60111", null);
+  const jejak = {
+    penyambut: { ejen: "kak-liza", sebab: "salam", kecemasan: false, ms: 1 },
+    ejen: { id: "kak-liza", nama: "Kak Liza", peranan: "x", bahan: ["FAQ"], ms: 2 },
+    semakan: { perluStaf: false, sebabStaf: null, maklumatTiada: false, tempahan: null, susulan: false, ditolak: false },
+    token: 3,
+  };
+  inbox.outgoing("60111", "Hai!", "bot", "wa1", false, undefined, jejak);
+  inbox.outgoing("60111", "Saya staf", "staf", "wa2", false, "Ali", jejak);
+  const [, bot, staf] = inbox.get("60111")!.mesej;
+  assert.deepEqual(bot!.jejak, jejak);
+  assert.equal(staf!.jejak, undefined);
+});

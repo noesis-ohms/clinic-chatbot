@@ -196,3 +196,29 @@ test("messages sent while the bot is still answering get one reply together", as
   assert.deepEqual(questions, ["Hai", "Nak tanya\nHarga scaling gigi?"]);
   assert.equal(sent.length, 2);
 });
+
+test("the reply goes out with how it was made; the live step is cleared; the trace stays out of the log", async () => {
+  const steps: unknown[] = [];
+  const sentJejak: unknown[] = [];
+  const logged: ChatRecord[] = [];
+  const jejak = {
+    penyambut: { ejen: "kak-liza", sebab: "salam", kecemasan: false, ms: 1 },
+    ejen: { id: "kak-liza", nama: "Kak Liza", peranan: "x", bahan: ["FAQ"], ms: 2 },
+    semakan: { perluStaf: false, sebabStaf: null, maklumatTiada: false, tempahan: null, susulan: false, ditolak: false },
+    token: 3,
+  };
+  const bot = new WhatsAppBot({
+    getReply: async (_q, _h, onLangkah) => {
+      onLangkah?.({ tahap: "penyambut" });
+      return { ...reply("Hai!"), jejak };
+    },
+    send: async (_to, _text, j) => { sentJejak.push(j); },
+    langkah: (from, l) => steps.push([from, l]),
+    log: (record) => logged.push(record),
+    pseudonym: (from) => from,
+  });
+  await bot.handle(text("m1", "Hai"));
+  assert.deepEqual(steps, [["60123456789", { tahap: "penyambut" }], ["60123456789", null]]);
+  assert.deepEqual(sentJejak, [jejak]);
+  assert.equal("jejak" in logged[0]!, false);
+});

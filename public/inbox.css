@@ -134,3 +134,87 @@ body { background: var(--page); color: var(--text); font: 14.5px/1.4 var(--r-fon
   .messages { padding: 12px 10px 8px; }
   .bubble { max-width: 85%; }
 }
+
+/* ---------- Bot at work, and how a reply was made ---------- */
+.menaip { color: var(--accent); font-style: italic; }
+.lihat-aliran {
+  display: inline-block; margin: 4px 0 0; padding: 2px 9px; border: 1px solid color-mix(in srgb, var(--text) 14%, transparent);
+  border-radius: 20px; background: color-mix(in srgb, var(--side) 55%, transparent); color: var(--text);
+  font: 600 11.5px/1.5 var(--r-font); cursor: pointer;
+}
+.lihat-aliran::before { content: "◇ "; color: var(--accent); }
+.lihat-aliran:hover { background: var(--side); }
+
+.sedang { display: flex; align-items: center; gap: 6px; padding: 6px 14px; background: var(--head); border-top: 1px solid var(--line); font-size: 12.5px; }
+.sedang .langkah { padding: 3px 10px; border-radius: 20px; border: 1px solid var(--line); color: var(--muted); background: var(--side); transition: all 0.25s; }
+.sedang .langkah.siap { color: var(--accent); border-color: var(--accent); }
+.sedang .langkah.aktif { color: #fff; background: var(--accent); border-color: var(--accent); animation: denyut 1.2s ease-in-out infinite; }
+.sedang .garis { flex: 0 1 28px; height: 2px; background: var(--line); }
+@keyframes denyut { 50% { opacity: 0.6; } }
+
+.aliran {
+  width: min(1180px, 96vw); max-height: 92vh; padding: 0; border: 1px solid var(--line); border-radius: 16px;
+  background: var(--page); color: var(--text); box-shadow: 0 24px 60px rgba(0, 0, 0, 0.25);
+}
+.aliran[open] { display: flex; flex-direction: column; animation: r-masuk 0.25s var(--r-ease) both; }
+.aliran::backdrop { background: rgba(10, 20, 16, 0.45); }
+.aliran header { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; padding: 16px 20px; border-bottom: 1px solid var(--line); background: var(--side); }
+.aliran h2 { margin: 0; font-size: 17px; }
+.aliran header p { margin: 2px 0 0; font-size: 12.5px; color: var(--muted); }
+.tutup { border: 0; background: none; color: var(--muted); font-size: 18px; cursor: pointer; padding: 4px 8px; border-radius: 8px; }
+.tutup:hover { background: var(--hover); color: var(--text); }
+
+/* The canvas: dotted, with nodes in columns and wires drawn behind them. */
+.kanvas {
+  position: relative; overflow: auto; padding: 28px;
+  background-color: var(--page);
+  background-image: radial-gradient(color-mix(in srgb, var(--text) 16%, transparent) 1px, transparent 1px);
+  background-size: 18px 18px;
+}
+.wayar { position: absolute; inset: 0 auto auto 0; pointer-events: none; overflow: visible; }
+.wayar path { fill: none; stroke-width: 2; }
+.wayar path.aktif { stroke: var(--accent); stroke-dasharray: 6 5; animation: alir 0.9s linear infinite; }
+.wayar path.pasif { stroke: color-mix(in srgb, var(--text) 18%, transparent); stroke-dasharray: 3 5; }
+@keyframes alir { to { stroke-dashoffset: -22; } }
+
+.papan { position: relative; display: grid; grid-template-columns: repeat(5, minmax(170px, 1fr)); gap: 44px; align-items: center; min-width: 980px; }
+.lajur { display: flex; flex-direction: column; gap: 12px; }
+.nod {
+  position: relative; background: var(--side); border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px 11px;
+  border-top: 3px solid color-mix(in srgb, var(--text) 25%, transparent); box-shadow: 0 2px 8px rgba(0, 0, 0, 0.06);
+  display: flex; flex-direction: column; gap: 4px; animation: r-masuk 0.35s var(--r-ease) both;
+}
+.lajur:nth-child(2) .nod { animation-delay: 0.08s; }
+.lajur:nth-child(3) .nod { animation-delay: 0.16s; }
+.lajur:nth-child(4) .nod { animation-delay: 0.24s; }
+.lajur:nth-child(5) .nod { animation-delay: 0.32s; }
+.nod-tajuk { font-size: 13.5px; }
+.nod.mesej { border-top-color: #8a96a3; }
+.nod.penyambut { border-top-color: #6b5bd6; }
+.nod.penyambut.bahaya { border-top-color: var(--danger); }
+.nod.agen { opacity: 0.45; padding: 8px 12px; }
+.nod.agen.dipilih { opacity: 1; border-top-color: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 22%, transparent), 0 4px 14px rgba(0, 0, 0, 0.08); }
+.nod.semakan { border-top-color: #c98a16; }
+.nod.hantar { border-top-color: var(--accent); }
+.nod-teks { margin: 0; font-size: 12.5px; color: var(--text); white-space: pre-wrap; overflow-wrap: anywhere; }
+.nod-peranan { font-size: 11.5px; color: var(--muted); }
+.nod-baris { display: flex; justify-content: space-between; gap: 10px; font-size: 12px; color: var(--muted); }
+.nod-baris b { color: var(--text); font-weight: 600; text-align: right; }
+.nod-baris.merah b { color: var(--danger); }
+.nod-baris.kuning b { color: #b7791f; }
+.nod-bahan { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 2px; }
+.nod-bahan span { font-size: 11px; padding: 1px 7px; border-radius: 10px; background: color-mix(in srgb, var(--accent) 12%, transparent); }
+.nod-masa { align-self: flex-end; font-size: 11px; color: var(--muted); font-variant-numeric: tabular-nums; }
+
+@media (max-width: 860px) {
+  .kanvas { padding: 18px; }
+  .papan { grid-template-columns: 1fr; min-width: 0; gap: 34px; }
+  .lajur.ejen { display: grid; grid-template-columns: repeat(3, 1fr); }
+  .lajur.ejen .agen { padding: 6px 8px; }
+  .lajur.ejen .agen .nod-peranan { display: none; }
+  .lajur.ejen .dipilih { grid-column: 1 / -1; order: 1; }
+  .lajur.ejen .dipilih .nod-peranan { display: block; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .wayar path.aktif, .sedang .langkah.aktif { animation: none; }
+}

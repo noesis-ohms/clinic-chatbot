@@ -69,7 +69,28 @@ export interface BotReply {
   sebabStaf?: SebabStaf | null;
   /** The patient's full name and e-mail for staff to follow up, once given. */
   susulan?: Susulan | null;
+  /** How the reply was made, step by step, for staff to see on the dashboard. */
+  jejak?: Jejak;
 }
+
+/** The steps behind one reply: who picked the agent and why, what the agent read, what was decided. */
+export interface Jejak {
+  penyambut: { ejen: string; sebab: string; kecemasan: boolean; ms: number };
+  ejen: { id: string; nama: string; peranan: string; bahan: string[]; ms: number };
+  semakan: {
+    perluStaf: boolean;
+    sebabStaf: SebabStaf | null;
+    maklumatTiada: boolean;
+    /** Set by the channel after a booking was sent: dihantar, invalid, error... */
+    tempahan: string | null;
+    susulan: boolean;
+    ditolak: boolean;
+  };
+  token: number;
+}
+
+/** What the bot is doing right now, for the dashboard: picking the agent, then that agent writing. */
+export type Langkah = { tahap: "penyambut" } | { tahap: "ejen"; ejen: string; nama: string };
 
 export const SEBAB_STAF = ["temujanji", "aduan", "keputusan_ujian", "bercakap_staf", "lain"] as const;
 export type SebabStaf = (typeof SEBAB_STAF)[number];
@@ -95,6 +116,8 @@ export interface AnswerInput {
   gaya?: string;
   /** Who is on duty in the next two weeks (src/roster.ts notaRoster), as prompt text. */
   jadual?: string;
+  /** Told as each step starts. */
+  onLangkah?: (langkah: Langkah) => void;
 }
 
 type CreateParams = Parameters<MessagesClient["beta"]["messages"]["create"]>[0];
@@ -147,13 +170,17 @@ const ANSWER_SCHEMA = {
   additionalProperties: false,
 };
 
-export async function answer({ client, team, faq, question, history = [], model = DEFAULT_MODEL, booking, otak = "", gaya = "", jadual = "" }: AnswerInput): Promise<BotReply> {
+export async function answer({ client, team, faq, question, history = [], model = DEFAULT_MODEL, booking, otak = "", gaya = "", jadual = "", onLangkah }: AnswerInput): Promise<BotReply> {
   const recent = recentHistory(history);
+  const mula = Date.now();
+  onLangkah?.({ tahap: "penyambut" });
   const messages = recent.map((turn) => ({ role: turn.role, content: turn.text }));
   const previousAgentId = recent.findLast((turn) => turn.role === "assistant")?.agentId;
 
   const route = await routeMessage(client, model, team, recent, question, previousAgentId);
   const agent = findAgent(team, route.agentId);
+  const lepasPenyambut = Date.now();
+  onLangkah?.({ tahap: "ejen", ejen: agent.id, nama: agent.nama });
 
   // Tell the agent who answered last, so a new agent introduces itself on a handover.
   const handover = previousAgentId
@@ -178,19 +205,38 @@ export async function answer({ client, team, faq, question, history = [], model 
   const fallbackUsed = route.fallbackUsed || servedByFallback(response);
   const parsed = response.stop_reason === "refusal" ? null : parseJson(response);
   const reply = typeof parsed?.balasan === "string" ? parsed.balasan.trim() : "";
+  const jejak = (semakan: Jejak["semakan"]): Jejak => ({
+    penyambut: { ejen: agent.id, sebab: route.sebab, kecemasan: route.kecemasan, ms: lepasPenyambut - mula },
+    ejen: {
+      id: agent.id, nama: agent.nama, peranan: agent.peranan, ms: Date.now() - lepasPenyambut,
+      bahan: [
+        "Peraturan bersama", "FAQ", ...(gaya ? ["Gaya balasan"] : []), ...(otak ? ["Otak bot"] : []), ...(jadual ? ["Jadual doktor"] : []),
+        booking ? "Tempahan dibuka" : "Tempahan ditutup", `${recent.length} mesej sebelum ini`,
+      ],
+    },
+    semakan,
+    token: usage.input + usage.output + usage.cacheRead + usage.cacheWrite,
+  });
 
   if (!reply) {
-    return { reply: FALLBACK_REPLY, agentId: agent.id, kecemasan: route.kecemasan, maklumatTiada: false, perluStaf: true, refusal: true, fallbackUsed, model, usage };
+    return {
+      reply: FALLBACK_REPLY, agentId: agent.id, kecemasan: route.kecemasan, maklumatTiada: false, perluStaf: true, refusal: true, fallbackUsed, model, usage,
+      jejak: jejak({ perluStaf: true, sebabStaf: null, maklumatTiada: false, tempahan: null, susulan: false, ditolak: true }),
+    };
   }
+  const perluStaf = parsed?.perlu_staf === true;
+  const sebabStaf = perluStaf ? readSebab(parsed?.sebab_staf) : null;
+  const susulan = readSusulan(parsed?.susulan);
   return {
+    jejak: jejak({ perluStaf, sebabStaf, maklumatTiada: parsed?.maklumat_tiada === true, tempahan: null, susulan: Boolean(susulan), ditolak: false }),
     reply,
     tempahan: booking && agent.id === BOOKING_AGENT_ID ? readTempahan(parsed?.tempahan) : null,
     agentId: agent.id,
     kecemasan: route.kecemasan,
     maklumatTiada: parsed?.maklumat_tiada === true,
-    perluStaf: parsed?.perlu_staf === true,
-    sebabStaf: parsed?.perlu_staf === true ? readSebab(parsed?.sebab_staf) : null,
-    susulan: readSusulan(parsed?.susulan),
+    perluStaf,
+    sebabStaf,
+    susulan,
     refusal: false,
     fallbackUsed,
     model,
@@ -237,6 +283,8 @@ function readTempahan(value: unknown): Tempahan | null {
 interface Route {
   agentId: string;
   kecemasan: boolean;
+  /** The router's short reason for its pick. */
+  sebab: string;
   fallbackUsed: boolean;
   usage: TokenUsage;
 }
@@ -264,8 +312,8 @@ async function routeMessage(
         type: "json_schema",
         schema: {
           type: "object",
-          properties: { ejen: { type: "string", enum: ids }, kecemasan: { type: "boolean" } },
-          required: ["ejen", "kecemasan"],
+          properties: { ejen: { type: "string", enum: ids }, kecemasan: { type: "boolean" }, sebab: { type: "string" } },
+          required: ["ejen", "kecemasan", "sebab"],
           additionalProperties: false,
         },
       },
@@ -284,7 +332,8 @@ async function routeMessage(
 
   const parsed = response.stop_reason === "refusal" ? null : parseJson(response);
   const agentId = typeof parsed?.ejen === "string" && ids.includes(parsed.ejen) ? parsed.ejen : DEFAULT_AGENT_ID;
-  return { agentId, kecemasan: parsed?.kecemasan === true, fallbackUsed: servedByFallback(response), usage: readUsage(response) };
+  const sebab = typeof parsed?.sebab === "string" ? parsed.sebab.trim().slice(0, 120) : "";
+  return { agentId, kecemasan: parsed?.kecemasan === true, sebab, fallbackUsed: servedByFallback(response), usage: readUsage(response) };
 }
 
 async function create(client: MessagesClient, params: CreateParams): Promise<Message> {

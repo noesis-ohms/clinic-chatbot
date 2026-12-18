@@ -11,7 +11,7 @@ const dateFormat = new Intl.DateTimeFormat("ms-MY", { timeZone: TZ, day: "numeri
 const dayKey = new Intl.DateTimeFormat("en-CA", { timeZone: TZ, year: "numeric", month: "2-digit", day: "2-digit" });
 
 const $ = (id) => document.getElementById(id);
-const state = { chats: [], open: null, chat: null, signature: "", sending: false };
+const state = { chats: [], open: null, chat: null, signature: "", sending: false, ejen: [], aliran: null };
 
 function el(tag, props = {}, children = []) {
   const node = document.createElement(tag);
@@ -90,6 +90,7 @@ function renderList() {
         last && last.dari !== "pesakit" ? el("span", { text: last.dari === "bot" ? "Bot:" : "Staf:" }) : null,
         el("span", { text: last ? last.teks : "" }),
       ]);
+      if (chat.sedang) preview.replaceChildren(el("span", { class: "menaip", text: `${chat.sedang.nama || "Bot"} sedang menaip…` }));
       const item = el("li", {
         class: chat.belumBaca ? "chat-item unread" : "chat-item",
         tabindex: "0",
@@ -148,6 +149,8 @@ function renderChat() {
   $("composer").hidden = !chat.bolehBalas;
   $("closed").hidden = chat.bolehBalas;
 
+  renderSedang(chat.sedang);
+
   // Redraw the messages only when something changed, so reading and selecting text are not disturbed.
   const signature = chat.mesej.map((m) => `${m.id}:${m.tanda ?? ""}`).join("|");
   if (signature === state.signature) return;
@@ -169,15 +172,169 @@ function renderChat() {
     const from = `${m.dari}:${m.oleh ?? ""}`;
     const first = from !== lastFrom;
     lastFrom = from;
+    let aliran = null;
+    if (m.jejak) {
+      aliran = el("button", { type: "button", class: "lihat-aliran", text: `${m.jejak.ejen.nama} · lihat aliran` });
+      aliran.addEventListener("click", () => bukaAliran(m));
+    }
+    const who = m.dari === "bot" ? (m.jejak ? `Bot · ${m.jejak.ejen.nama}` : "Bot") : m.oleh ? `Staf · ${m.oleh}` : "Staf";
     nodes.push(el("div", { class: `bubble ${out ? "out" : "in"} ${m.dari}${first ? " first" : ""}` }, [
-      out && first ? el("span", { class: "who", text: m.dari === "bot" ? "Bot" : m.oleh ? `Staf · ${m.oleh}` : "Staf" }) : null,
+      out && first ? el("span", { class: "who", text: who }) : null,
       el("span", { text: m.teks }),
+      aliran,
       el("span", { class: "stamp" }, [el("span", { text: timeFormat.format(new Date(m.ts)) }), out ? ticks(m.tanda) : null]),
     ]));
   }
   box.replaceChildren(...nodes);
   if (atBottom) box.scrollTop = box.scrollHeight;
 }
+
+// ---------- What the bot is doing now ----------
+
+let cepat = null;
+function renderSedang(sedang) {
+  const strip = $("sedang");
+  strip.hidden = !sedang;
+  if (!sedang) return;
+  $("sedang-ejen").textContent = sedang.tahap === "ejen" ? `${sedang.nama} menulis` : "Agent";
+  for (const node of strip.querySelectorAll(".langkah")) {
+    const l = node.dataset.l;
+    node.classList.toggle("aktif", l === sedang.tahap);
+    node.classList.toggle("siap", sedang.tahap === "ejen" && l === "penyambut");
+  }
+  // While the bot works, look again sooner so each step shows.
+  clearTimeout(cepat);
+  cepat = setTimeout(loadChat, 900);
+}
+
+// ---------- How a reply was made (node view) ----------
+
+const SEBAB_STAF = { temujanji: "temujanji", aduan: "aduan", perubatan: "soalan perubatan", minta_staf: "minta staf", lain: "lain-lain" };
+
+function saat(ms) {
+  return `${(ms / 1000).toFixed(1)} s`;
+}
+
+function nod(kelas, tajuk, isi = []) {
+  return el("div", { class: `nod ${kelas}` }, [el("strong", { class: "nod-tajuk", text: tajuk }), ...isi]);
+}
+
+function baris(label, nilai, kelas = "") {
+  return el("div", { class: `nod-baris ${kelas}` }, [el("span", { text: label }), el("b", { text: nilai })]);
+}
+
+/** The patient's messages that this reply answered: those since the previous reply. */
+function soalanUntuk(m) {
+  const mesej = state.chat?.mesej ?? [];
+  const i = mesej.findIndex((x) => x.id === m.id);
+  const out = [];
+  for (let j = i - 1; j >= 0 && mesej[j].dari === "pesakit"; j--) out.unshift(mesej[j].teks);
+  return out.join("\n");
+}
+
+function bukaAliran(m) {
+  const j = m.jejak;
+  const soalan = soalanUntuk(m);
+  const pendek = (t, n) => (t.length > n ? `${t.slice(0, n)}…` : t);
+  const s = j.semakan;
+
+  const lajur1 = el("div", { class: "lajur" }, [
+    nod("mesej", "Mesej pesakit", [el("p", { class: "nod-teks", text: pendek(soalan || "(mesej)", 220) })]),
+  ]);
+  const penyambut = nod(`penyambut${j.penyambut.kecemasan ? " bahaya" : ""}`, "Penyambut", [
+    baris("Pilih", j.ejen.nama),
+    j.penyambut.sebab ? el("p", { class: "nod-teks", text: `“${j.penyambut.sebab}”` }) : null,
+    baris("Kecemasan", j.penyambut.kecemasan ? "Ya" : "Tidak", j.penyambut.kecemasan ? "merah" : ""),
+    el("span", { class: "nod-masa", text: saat(j.penyambut.ms) }),
+  ]);
+  const lajur2 = el("div", { class: "lajur" }, [penyambut]);
+
+  const senarai = state.ejen.length ? state.ejen : [{ id: j.ejen.id, nama: j.ejen.nama, peranan: j.ejen.peranan }];
+  const ejenNod = new Map();
+  const lajur3 = el("div", { class: "lajur ejen" }, senarai.map((a) => {
+    const dipilih = a.id === j.ejen.id;
+    const n = nod(dipilih ? "agen dipilih" : "agen", a.nama, dipilih
+      ? [
+        el("small", { class: "nod-peranan", text: a.peranan }),
+        el("div", { class: "nod-bahan" }, j.ejen.bahan.map((b) => el("span", { text: b }))),
+        el("span", { class: "nod-masa", text: saat(j.ejen.ms) }),
+      ]
+      : [el("small", { class: "nod-peranan", text: a.peranan })]);
+    ejenNod.set(a.id, n);
+    return n;
+  }));
+
+  const semakan = nod("semakan", "Semakan", [
+    baris("Perlu staf", s.perluStaf ? `Ya${s.sebabStaf ? ` · ${SEBAB_STAF[s.sebabStaf] ?? s.sebabStaf}` : ""}` : "Tidak", s.perluStaf ? "kuning" : ""),
+    baris("Tiada dalam FAQ", s.maklumatTiada ? "Ya" : "Tidak", s.maklumatTiada ? "kuning" : ""),
+    s.tempahan ? baris("Tempahan", s.tempahan) : null,
+    s.susulan ? baris("Nama & email", "Diterima") : null,
+    s.ditolak ? baris("Jawapan", "Jawapan ganti dihantar", "merah") : null,
+  ]);
+  const hantar = nod("hantar", "Dihantar", [
+    el("p", { class: "nod-teks", text: pendek(m.teks, 220) }),
+    baris("Masa", timeFormat.format(new Date(m.ts))),
+    baris("Jumlah", `${saat(j.penyambut.ms + j.ejen.ms)} · ${j.token.toLocaleString("ms-MY")} token`),
+  ]);
+  const lajur4 = el("div", { class: "lajur" }, [semakan]);
+  const lajur5 = el("div", { class: "lajur" }, [hantar]);
+
+  const svg = document.createElementNS(SVG_NS, "svg");
+  svg.setAttribute("class", "wayar");
+  svg.setAttribute("aria-hidden", "true");
+  const papan = el("div", { class: "papan" }, [lajur1, lajur2, lajur3, lajur4, lajur5]);
+  $("kanvas").replaceChildren(svg, papan);
+  $("aliran-info").textContent = `${dateFormat.format(new Date(m.ts))}, ${timeFormat.format(new Date(m.ts))}`;
+
+  const sambungan = [
+    [lajur1.firstChild, penyambut, true],
+    ...senarai.map((a) => [penyambut, ejenNod.get(a.id), a.id === j.ejen.id]),
+    [ejenNod.get(j.ejen.id), semakan, true],
+    [semakan, hantar, true],
+  ];
+  state.aliran = () => lukisWayar(svg, sambungan);
+  const dialog = $("aliran");
+  if (!dialog.open) dialog.showModal();
+  requestAnimationFrame(state.aliran);
+}
+
+function lukisWayar(svg, sambungan) {
+  const kanvas = $("kanvas");
+  const box = kanvas.getBoundingClientRect();
+  svg.setAttribute("width", String(kanvas.scrollWidth));
+  svg.setAttribute("height", String(kanvas.scrollHeight));
+  const paths = [];
+  for (const [a, b, aktif] of sambungan) {
+    if (!a || !b) continue;
+    const ra = a.getBoundingClientRect();
+    const rb = b.getBoundingClientRect();
+    const ox = kanvas.scrollLeft - box.left;
+    const oy = kanvas.scrollTop - box.top;
+    let d;
+    if (rb.left >= ra.right - 4) {
+      const x1 = ra.right + ox, y1 = ra.top + ra.height / 2 + oy, x2 = rb.left + ox, y2 = rb.top + rb.height / 2 + oy;
+      const c = Math.max(24, (x2 - x1) / 2);
+      d = `M${x1},${y1} C${x1 + c},${y1} ${x2 - c},${y2} ${x2},${y2}`;
+    } else {
+      const x1 = ra.left + ra.width / 2 + ox, y1 = ra.bottom + oy, x2 = rb.left + rb.width / 2 + ox, y2 = rb.top + oy;
+      const c = Math.max(12, (y2 - y1) / 2);
+      d = `M${x1},${y1} C${x1},${y1 + c} ${x2},${y2 - c} ${x2},${y2}`;
+    }
+    const path = document.createElementNS(SVG_NS, "path");
+    path.setAttribute("d", d);
+    path.setAttribute("class", aktif ? "aktif" : "pasif");
+    paths.push(path);
+  }
+  svg.replaceChildren(...paths);
+}
+
+$("aliran-tutup").addEventListener("click", () => $("aliran").close());
+$("aliran").addEventListener("click", (event) => {
+  if (event.target === $("aliran")) $("aliran").close();
+});
+window.addEventListener("resize", () => {
+  if ($("aliran").open) state.aliran?.();
+});
 
 async function post(path, body) {
   const response = await fetch(path, {
@@ -293,6 +450,7 @@ $("composer").addEventListener("submit", async (event) => {
 
 $("search").addEventListener("input", renderList);
 
+fetch("api/ejen").then((r) => r.json()).then((d) => { state.ejen = d.ejen ?? []; }).catch(() => {});
 loadList().then(() => {
   const phone = location.hash.slice(1);
   if (/^\d{6,20}$/.test(phone)) openChat(phone);

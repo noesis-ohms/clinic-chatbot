@@ -36,5 +36,7 @@ Cara memilih:
 - Apa-apa tanda kecemasan, soalan tentang simptom atau ubat, aduan, atau permintaan untuk bercakap dengan manusia pergi kepada en-ahmad, walaupun di tengah topik lain.
 - Jika tiada yang jelas, pilih kak-liza.
 
+Isi sebab dengan sebab ringkas pilihan anda, maksimum 10 perkataan, contohnya "soalan harga ubat" atau "sambung tempahan". Jangan tulis nama, nombor atau maklumat peribadi pesakit dalam sebab.
+
 Isi kecemasan sebagai true jika mesej membayangkan bahaya kepada nyawa atau keselamatan, contohnya sakit dada, sesak nafas, pendarahan teruk, tanda strok, pengsan, alahan teruk, atau fikiran mencederakan diri.`;
 }
