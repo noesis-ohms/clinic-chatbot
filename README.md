@@ -146,6 +146,15 @@ The dashboard's **Peti masuk WhatsApp** page lists every WhatsApp chat, with the
 - WhatsApp allows ordinary replies only within 24 hours of the patient's last message; after that the page says so and hides the box.
 - The WhatsApp service owns the chats (`data/inbox.json`, readable by its owner only; chats quiet for 60 days are dropped) and the WhatsApp key. The dashboard reaches it on port 3003, which Traefik does not route, with `INBOX_TOKEN` (made by `deploy/setup-docker.sh`).
 
+## Jadual doktor (doctor roster)
+
+The bot answers "which doctor is on duty" from the roster for the next two weeks. It never guesses a day that is not on it.
+
+- **From KlinikOS (best):** the dashboard reads KlinikOS's published roster (`/api/public/v1/website-roster`) every 30 minutes. In KlinikOS, make a website connection for the branch (`php artisan klinikos:website-connection create ... --branches=KTRAF`), then on the VPS run `bash deploy/setup-klinikos.sh` and paste its `kow_` token there (never in chat). Each month, press **Publish to Website** on KlinikOS's doctor roster.
+- **By hand:** on **Jadual doktor**, a manager or master admin uploads the roster Excel that KlinikOS downloads (DAY | DATE | AM | PM).
+
+Each month is replaced whole by the newest source that has it. The roster is kept in `data/roster.json`.
+
 ## Check changes
 
 ```bash

@@ -7,6 +7,7 @@ import { answer, DEFAULT_MODEL, type BotReply, type ChatTurn, type SebabStaf, ty
 import { smtpMailer, staffEmail, type StaffCase } from "./emel.ts";
 import { appointmentUpdateText, bookingContext, bookingReply, fatihBooker, readAppointmentUpdate, validBookingDate, type AppointmentUpdate, type BookingStatus } from "./fatih.ts";
 import { kandunganPaths, kandunganReader } from "./kandungan.ts";
+import { notaRoster, rosterReader } from "./roster.ts";
 import { appendRecord, DEFAULT_LOG_PATH, type ChatRecord } from "./log.ts";
 import { createInboxServer, DEFAULT_INBOX_PATH, Inbox } from "./inbox.ts";
 import { DEFAULT_OTAK_PATH, otakReader } from "./otak.ts";
@@ -475,6 +476,7 @@ if (import.meta.main) {
   // FAQ and reply style: staff's edited copy in the data folder when there is one, reread when it changes.
   const readFaq = kandunganReader(kandunganPaths("faq", values.data));
   const readGaya = kandunganReader(kandunganPaths("gaya", values.data));
+  const readRoster = rosterReader(`${values.data}/roster.json`);
   const readOtak = otakReader(values.otak);
   // Booking through the chat is open only when Fatih is set up (FATIH_URL, FATIH_TOKEN, FATIH_BRANCH_ID).
   const book = process.env.FATIH_URL && process.env.FATIH_TOKEN && process.env.FATIH_BRANCH_ID
@@ -484,6 +486,7 @@ if (import.meta.main) {
   const bot = new WhatsAppBot({
     getReply: (question, history) => answer({
       client, team, faq: readFaq(), gaya: readGaya(), question, history, model, booking: book ? bookingContext() : undefined, otak: readOtak(),
+      jadual: notaRoster(readRoster()),
     }),
     book,
     send,

@@ -14,6 +14,9 @@ services:
       # Peti masuk: the WhatsApp service's inbox, on a port Traefik does not route.
       INBOX_URL: http://whatsapp:3003
       INBOX_TOKEN: ${INBOX_TOKEN:-}
+      # Doctor roster from KlinikOS (deploy/setup-klinikos.sh). Without it, staff upload the roster Excel.
+      KLINIKOS_URL: ${KLINIKOS_URL:-}
+      KLINIKOS_ROSTER_TOKEN: ${KLINIKOS_ROSTER_TOKEN:-}
     volumes:
       - chatdata:/app/data
     labels:

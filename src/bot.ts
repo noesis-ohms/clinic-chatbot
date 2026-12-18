@@ -93,6 +93,8 @@ export interface AnswerInput {
   otak?: string;
   /** The clinic's reply style (gaya.md, editable on the dashboard). */
   gaya?: string;
+  /** Who is on duty in the next two weeks (src/roster.ts notaRoster), as prompt text. */
+  jadual?: string;
 }
 
 type CreateParams = Parameters<MessagesClient["beta"]["messages"]["create"]>[0];
@@ -145,7 +147,7 @@ const ANSWER_SCHEMA = {
   additionalProperties: false,
 };
 
-export async function answer({ client, team, faq, question, history = [], model = DEFAULT_MODEL, booking, otak = "", gaya = "" }: AnswerInput): Promise<BotReply> {
+export async function answer({ client, team, faq, question, history = [], model = DEFAULT_MODEL, booking, otak = "", gaya = "", jadual = "" }: AnswerInput): Promise<BotReply> {
   const recent = recentHistory(history);
   const messages = recent.map((turn) => ({ role: turn.role, content: turn.text }));
   const previousAgentId = recent.findLast((turn) => turn.role === "assistant")?.agentId;
@@ -167,6 +169,7 @@ export async function answer({ client, team, faq, question, history = [], model 
       { type: "text", text: buildSharedPrompt(team.sharedRules, faq, otak, gaya), cache_control: { type: "ephemeral" } },
       { type: "text", text: buildAgentPrompt(agent), cache_control: { type: "ephemeral" } },
       { type: "text", text: bookingNote(booking) },
+      ...(jadual ? [{ type: "text" as const, text: jadual }] : []),
     ],
     messages: [...messages, { role: "user", content: question }, ...handover],
   });

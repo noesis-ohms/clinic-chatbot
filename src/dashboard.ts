@@ -14,6 +14,7 @@ import { DEFAULT_KES_PATH, KesStore } from "./kes.ts";
 import {
   Akaun, awam, boleh, clearCookie, DEFAULT_USERS_PATH, LoginLimiter, makeSession, readSession, sessionCookie, sessionSecret, type Pengguna,
 } from "./pengguna.ts";
+import { bacaExcelRoster, gabung, loadRoster, saveRoster, segerakKlinikOS, tarikhMalaysia, type KlinikOSOptions } from "./roster.ts";
 import { computeStats, RANGES, type RangeKey } from "./stats.ts";
 
 const PUBLIC_DIR = new URL("../public/", import.meta.url);
@@ -37,6 +38,9 @@ const STATIC_FILES: Record<string, { file: string; type: string }> = {
   "/jemput.html": { file: "jemput.html", type: "text/html; charset=utf-8" },
   "/jemput.js": { file: "jemput.js", type: "text/javascript; charset=utf-8" },
   "/fon/figtree.woff2": { file: "fon/figtree.woff2", type: "font/woff2" },
+  "/jadual.html": { file: "jadual.html", type: "text/html; charset=utf-8" },
+  "/jadual.css": { file: "jadual.css", type: "text/css; charset=utf-8" },
+  "/jadual.js": { file: "jadual.js", type: "text/javascript; charset=utf-8" },
 };
 /** Reachable before signing in. */
 const PUBLIC_FILES = new Set(["/login.html", "/login.js", "/akaun.css", "/rangka.css", "/jemput.html", "/jemput.js", "/fon/figtree.woff2"]);
@@ -68,7 +72,15 @@ export interface DashboardOptions {
   baseDir?: string;
   /** The "Latih bot" assistant. Missing when no Claude API key is set. */
   latih?: (turns: unknown) => Promise<LatihReply>;
+  /** The doctor roster file (src/roster.ts). Default: <dataDir>/roster.json. */
+  rosterPath?: string;
+  /** KlinikOS's roster feed. When set, the roster is fetched now and then every 30 minutes. */
+  klinikos?: KlinikOSOptions;
 }
+
+const ROSTER_SETIAP_MS = 30 * 60 * 1000;
+/** A roster Excel is small; base64 makes it a third bigger. */
+const MAX_ROSTER_BODY = 3 * 1024 * 1024;
 
 /** Passes an inbox request on to the WhatsApp service, which holds the chats and the WhatsApp key. */
 async function forwardInbox(res: ServerResponse, inbox: DashboardOptions["inbox"], path: string, body?: unknown): Promise<void> {
@@ -121,7 +133,7 @@ export async function runSuggest(otakPath: string, suggest: () => Promise<OtakIt
 
 export function createDashboardServer({
   logPath, team, password, otakPath = DEFAULT_OTAK_PATH, suggest, inbox, dataDir = "data", baseDir = ".", latih,
-  usersPath = DEFAULT_USERS_PATH, secret, kesPath = DEFAULT_KES_PATH,
+  usersPath = DEFAULT_USERS_PATH, secret, kesPath = DEFAULT_KES_PATH, rosterPath = `${dataDir}/roster.json`, klinikos,
 }: DashboardOptions): Server {
   let suggesting = false;
   const paths = (name: Kandungan) => kandunganPaths(name, dataDir, baseDir);
@@ -130,6 +142,23 @@ export function createDashboardServer({
   const limiter = new LoginLimiter();
   const kes = new KesStore(kesPath);
   const readLog = recordsReader(logPath);
+  // KlinikOS roster: fetched now and every 30 minutes; staff can also ask for it on the Jadual doktor page.
+  const segerak: { masa: string | null; ralat: string | null; berjalan: Promise<void> | null } = { masa: null, ralat: null, berjalan: null };
+  const segerakKini = (): Promise<void> => {
+    if (!klinikos) return Promise.resolve();
+    segerak.berjalan ??= segerakKlinikOS(rosterPath, klinikos)
+      .then(() => { segerak.ralat = null; })
+      .catch((error: unknown) => {
+        segerak.ralat = error instanceof Error ? error.message : String(error);
+        console.error(`KlinikOS roster: ${segerak.ralat}`);
+      })
+      .finally(() => { segerak.masa = new Date().toISOString(); segerak.berjalan = null; });
+    return segerak.berjalan;
+  };
+  if (klinikos) {
+    setTimeout(() => void segerakKini(), 2_000).unref();
+    setInterval(() => void segerakKini(), ROSTER_SETIAP_MS).unref();
+  }
   // Many staff open the dashboard at once: the same numbers are worked out once per new message, per minute.
   const statsCache = new Map<RangeKey, { key: string; stats: ReturnType<typeof computeStats> }>();
   const statsFor = (range: RangeKey) => {
@@ -270,6 +299,46 @@ export function createDashboardServer({
       const error = akaun.update(akaunMatch[1]!, { peranan: body.peranan, aktif: body.aktif, password: body.password }, user);
       if (error) return sendJson(res, 400, { ralat: error });
       return sendJson(res, 200, { ok: true });
+    }
+
+    // ---------- Doctor roster ----------
+    if (url.pathname === "/api/jadual" && req.method === "GET") {
+      const roster = loadRoster(rosterPath);
+      const dari = `${tarikhMalaysia(new Date()).slice(0, 7)}-01`;
+      return sendJson(res, 200, {
+        syif: roster.syif.filter((s) => s.tarikh >= dari),
+        hariIni: tarikhMalaysia(new Date()),
+        klinikos: { disambung: Boolean(klinikos), terakhir: roster.klinikos?.masa ?? null, cubaan: segerak.masa, ralat: segerak.ralat },
+        muatNaik: roster.muatNaik ?? null,
+        bolehUrus: boleh(user.peranan, "latih"),
+      });
+    }
+    if (url.pathname.startsWith("/api/jadual/") && req.method === "POST") {
+      if (!boleh(user.peranan, "latih")) return sendJson(res, 403, { ralat: "Hanya pengurus dan master admin boleh ubah jadual." });
+      if (!fromDashboard(req)) return sendJson(res, 403, { ralat: "Ditolak." });
+      if (url.pathname === "/api/jadual/segerak") {
+        if (!klinikos) return sendJson(res, 400, { ralat: "KlinikOS belum disambung." });
+        await segerakKini();
+        return segerak.ralat ? sendJson(res, 502, { ralat: segerak.ralat }) : sendJson(res, 200, { ok: true });
+      }
+      if (url.pathname === "/api/jadual/muat-naik") {
+        const body = await readJson(req, MAX_ROSTER_BODY);
+        if (!body || typeof body.data !== "string") return sendJson(res, 400, { ralat: "Fail terlalu besar atau tidak sah." });
+        const fail = String(body.fail ?? "roster.xlsx").slice(0, 120);
+        let baru;
+        try {
+          baru = await bacaExcelRoster(Buffer.from(body.data, "base64"));
+        } catch {
+          return sendJson(res, 400, { ralat: "Fail ini bukan Excel (.xlsx) yang boleh dibaca." });
+        }
+        if (baru.length === 0) return sendJson(res, 400, { ralat: "Tiada jadual dijumpai. Guna fail roster doktor dari KlinikOS (lajur DAY, DATE, AM, PM)." });
+        const roster = loadRoster(rosterPath);
+        const now = new Date();
+        saveRoster(rosterPath, { ...roster, syif: gabung(roster.syif, baru, now), muatNaik: { masa: now.toISOString(), oleh: user.nama, fail } });
+        const bulan = [...new Set(baru.map((s) => s.tarikh.slice(0, 7)))];
+        return sendJson(res, 200, { ok: true, bilangan: baru.length, bulan });
+      }
+      return sendJson(res, 404, { ralat: "Tiada." });
     }
 
     // ---------- Staff checklist ----------
@@ -455,6 +524,9 @@ if (import.meta.main) {
   const inbox = process.env.INBOX_URL && process.env.INBOX_TOKEN ? { url: process.env.INBOX_URL, token: process.env.INBOX_TOKEN } : undefined;
   const server = createDashboardServer({ logPath: values.log, team, password, otakPath: values.otak, suggest, inbox, dataDir: values.data, latih,
     usersPath: `${values.data}/pengguna.json`, kesPath: `${values.data}/kes.json`,
+    klinikos: process.env.KLINIKOS_ROSTER_TOKEN
+      ? { url: process.env.KLINIKOS_URL || "https://klinikosjhr.app", token: process.env.KLINIKOS_ROSTER_TOKEN }
+      : undefined,
   });
   if (suggest) {
     // Once a week, by itself: checked every 6 hours, so a restart doesn't skip a week.

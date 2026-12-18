@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="ms">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Jadual doktor · Chatbot klinik</title>
+  <link rel="stylesheet" href="rangka.css">
+  <link rel="stylesheet" href="akaun.css">
+  <link rel="stylesheet" href="jadual.css">
+  <script src="sesi.js" defer></script>
+  <script src="jadual.js" defer></script>
+</head>
+<body>
+  <div class="shell">
+    <nav class="menu" id="menu"></nav>
+    <main class="page jadual">
+      <header class="head between">
+        <div>
+          <h1>Jadual doktor</h1>
+          <p class="muted">Bot guna jadual ini bila pesakit tanya doktor mana yang bertugas.</p>
+        </div>
+        <div class="actions" id="urus" hidden>
+          <button type="button" class="btn" id="segerak" hidden>Segerak KlinikOS</button>
+          <button type="button" class="btn primary" id="pilih">Muat naik Excel</button>
+          <input type="file" id="fail" accept=".xlsx" hidden>
+        </div>
+      </header>
+
+      <p class="msg" id="msg" role="status" hidden></p>
+
+      <section class="sumber card" id="sumber" aria-label="Sumber jadual">
+        <div class="sumber-baris">
+          <span class="titik" id="titik" aria-hidden="true"></span>
+          <div>
+            <strong id="sumber-tajuk">Memuatkan…</strong>
+            <p class="muted" id="sumber-info"></p>
+          </div>
+        </div>
+      </section>
+
+      <section class="hari-ini card" id="hari-ini" hidden aria-label="Hari ini">
+        <p class="kecil">Hari ini</p>
+        <h2 id="hari-ini-tarikh"></h2>
+        <ul class="doktor" id="hari-ini-doktor"></ul>
+      </section>
+
+      <section aria-label="Jadual bulan">
+        <div class="bulan-bar">
+          <button type="button" class="btn small" id="sebelum" aria-label="Bulan sebelum">‹</button>
+          <strong id="bulan"></strong>
+          <button type="button" class="btn small" id="selepas" aria-label="Bulan selepas">›</button>
+          <span class="petunjuk"><i class="pakar"></i>Doktor klinik <i class="locum"></i>Locum</span>
+        </div>
+        <ol class="senarai" id="senarai"></ol>
+      </section>
+    </main>
+  </div>
+</body>
+</html>
