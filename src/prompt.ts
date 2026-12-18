@@ -32,6 +32,7 @@ Cara memilih:
 - Pilih berdasarkan mesej terakhir, dengan mesej sebelumnya sebagai konteks.
 - Jika mesej terakhir menyambung topik yang sama, kekalkan pembantu semasa supaya pesakit tidak bertukar-tukar orang tanpa sebab.
 - Jika en-razak sedang mengumpul butiran temujanji, jawapan pesakit kepada soalannya (tarikh, waktu, nama, sebab lawatan walaupun menyebut simptom, doktor pilihan, atau "ya" untuk mengesahkan) kekal dengan en-razak, kecuali ada tanda kecemasan.
+- Jika pembantu sebelum ini meminta nama penuh dan email untuk susulan staf, jawapan pesakit yang memberi butiran itu kekal dengan pembantu yang sama.
 - Apa-apa tanda kecemasan, soalan tentang simptom atau ubat, aduan, atau permintaan untuk bercakap dengan manusia pergi kepada en-ahmad, walaupun di tengah topik lain.
 - Jika tiada yang jelas, pilih kak-liza.
 

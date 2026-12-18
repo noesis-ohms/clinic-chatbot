@@ -107,6 +107,14 @@ The bot learns from its chats, but only what staff approve.
 
 Suggestions need `ANTHROPIC_API_KEY` in the dashboard's environment (Docker Compose passes it on). Without it, staff can still add lessons by hand. In a terminal: `npm run chat -- --otak data/otak.json`.
 
+## Chats that need staff
+
+When a patient needs a person (to change or cancel an appointment, a complaint, test results, or asking for staff), the bot asks for their full name and e-mail so staff can follow up (never in an emergency, where it only says to call 999).
+
+- The dashboard's **Perlu tindakan staf** list shows the patient's WhatsApp number (it opens the chat in Peti masuk), the kind of case, and the name and e-mail once given. The chat log keeps the number only on these messages.
+- Each new case is e-mailed to the clinic, and again when the name and e-mail arrive. The e-mail has the contact details, the kind of case and a link to the chat; never the message text or health details.
+- Turn e-mails on with `bash deploy/setup-email.sh` on the VPS: it asks for the Gmail address that sends them, its app password (typed hidden) and the address to send to (default teratai.medik@gmail.com).
+
 ## Latih bot (improve the bot from the dashboard)
 
 The dashboard's **Latih bot** page has four parts:

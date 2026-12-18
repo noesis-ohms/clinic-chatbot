@@ -26,6 +26,12 @@ export interface ChatRecord {
   tempahan?: string;
   /** Set when the Claude API call failed and no reply was sent. */
   error?: string;
+  /** The patient's WhatsApp number, kept only on messages that need staff, so staff can call back. */
+  telefon?: string;
+  /** Why staff are needed (temujanji, aduan, ...). */
+  sebabStaf?: string | null;
+  /** The full name and e-mail the patient gave for staff to follow up. */
+  susulan?: { nama: string; email: string } | null;
 }
 
 const IC_NUMBER = /\b\d{6}-?\d{2}-?\d{4}\b/g;

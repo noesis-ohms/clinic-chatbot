@@ -297,17 +297,34 @@ function list(id, rows, emptyText, headers, classes) {
   $(id).replaceChildren(rows.length ? table(headers, rows, { classes }) : el("p", { class: "empty-list", text: emptyText }));
 }
 
+const SEBAB_LABEL = { temujanji: "Temujanji", aduan: "Aduan", keputusan_ujian: "Keputusan ujian", bercakap_staf: "Mahu cakap dengan staf", lain: "Perlu staf" };
+
 function flagLabel(row) {
   if (row.kecemasan) return el("span", { class: "status" }, [el("span", { class: "status-dot critical", "aria-hidden": "true" }), el("span", { text: "Kecemasan" })]);
-  return el("span", { class: "status" }, [el("span", { class: "status-dot warning", "aria-hidden": "true" }), el("span", { text: "Perlu staf" })]);
+  return el("span", { class: "status" }, [el("span", { class: "status-dot warning", "aria-hidden": "true" }), el("span", { text: SEBAB_LABEL[row.sebabStaf] || "Perlu staf" })]);
+}
+
+function formatPhone(phone) {
+  return phone.startsWith("60") ? `+60 ${phone.slice(2, 4)}-${phone.slice(4, 7)} ${phone.slice(7)}` : `+${phone}`;
+}
+
+/** The patient's number, opening the chat in Peti masuk. Messages logged before numbers were kept have none. */
+function phoneCell(row) {
+  if (!row.telefon) return el("span", { class: "subtle-cell", text: "–" });
+  return el("a", { href: `peti-masuk.html#${row.telefon}`, class: "phone-link", text: formatPhone(row.telefon) });
+}
+
+function contactCell(row) {
+  if (!row.susulan) return el("span", { class: "subtle-cell", text: "Belum diberi" });
+  return el("span", { class: "contact" }, [el("span", { text: row.susulan.nama }), el("a", { href: `mailto:${row.susulan.email}`, text: row.susulan.email })]);
 }
 
 function renderLists(stats) {
   list("flagged",
-    stats.flagged.map((row) => [whenFormat.format(new Date(row.ts)), flagLabel(row), agentChip(stats, row.agentId), row.question, row.reply]),
+    stats.flagged.map((row) => [whenFormat.format(new Date(row.ts)), flagLabel(row), phoneCell(row), contactCell(row), row.question, agentChip(stats, row.agentId)]),
     "Tiada yang perlu disusuli dalam julat ini.",
-    ["Masa", "Jenis", "Ejen", "Soalan pesakit", "Balasan bot"],
-    ["when", "", "", "msg", "msg"]);
+    ["Masa", "Jenis", "Telefon", "Nama dan email", "Soalan pesakit", "Ejen"],
+    ["when", "", "nowrap", "", "msg", ""]);
   list("gaps",
     stats.gaps.map((row) => [whenFormat.format(new Date(row.ts)), agentChip(stats, row.agentId), row.question]),
     "Semua soalan dalam julat ini dijawab daripada FAQ.",

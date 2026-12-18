@@ -65,6 +65,18 @@ export interface BotReply {
   usage: TokenUsage;
   /** A confirmed appointment request to send to the clinic; null when there is none. */
   tempahan?: Tempahan | null;
+  /** Why staff are needed, when they are. */
+  sebabStaf?: SebabStaf | null;
+  /** The patient's full name and e-mail for staff to follow up, once given. */
+  susulan?: Susulan | null;
+}
+
+export const SEBAB_STAF = ["temujanji", "aduan", "keputusan_ujian", "bercakap_staf", "lain"] as const;
+export type SebabStaf = (typeof SEBAB_STAF)[number];
+
+export interface Susulan {
+  nama: string;
+  email: string;
 }
 
 export interface AnswerInput {
@@ -116,8 +128,20 @@ const ANSWER_SCHEMA = {
         },
       ],
     },
+    sebab_staf: { anyOf: [{ type: "null" }, { type: "string", enum: [...SEBAB_STAF] }] },
+    susulan: {
+      anyOf: [
+        { type: "null" },
+        {
+          type: "object",
+          properties: { nama_penuh: { type: "string" }, email: { type: "string" } },
+          required: ["nama_penuh", "email"],
+          additionalProperties: false,
+        },
+      ],
+    },
   },
-  required: ["balasan", "maklumat_tiada", "perlu_staf", "tempahan"],
+  required: ["balasan", "maklumat_tiada", "perlu_staf", "tempahan", "sebab_staf", "susulan"],
   additionalProperties: false,
 };
 
@@ -162,6 +186,8 @@ export async function answer({ client, team, faq, question, history = [], model 
     kecemasan: route.kecemasan,
     maklumatTiada: parsed?.maklumat_tiada === true,
     perluStaf: parsed?.perlu_staf === true,
+    sebabStaf: parsed?.perlu_staf === true ? readSebab(parsed?.sebab_staf) : null,
+    susulan: readSusulan(parsed?.susulan),
     refusal: false,
     fallbackUsed,
     model,
@@ -177,6 +203,22 @@ function bookingNote(booking: BookingContext | undefined): string {
   return booking
     ? `Tarikh hari ini: ${booking.today}. Tempahan temujanji melalui chat ini: dibuka.`
     : "Tempahan temujanji melalui chat ini: ditutup. Medan tempahan mesti null.";
+}
+
+function readSebab(value: unknown): SebabStaf {
+  return (SEBAB_STAF as readonly unknown[]).includes(value) ? (value as SebabStaf) : "lain";
+}
+
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+
+/** The patient's name and e-mail, only when both look real. */
+export function readSusulan(value: unknown): Susulan | null {
+  if (!value || typeof value !== "object") return null;
+  const s = value as Record<string, unknown>;
+  const nama = typeof s.nama_penuh === "string" ? s.nama_penuh.trim().replace(/\s+/g, " ") : "";
+  const email = typeof s.email === "string" ? s.email.trim().toLowerCase() : "";
+  if (nama.length < 3 || nama.length > 100 || !EMAIL_RE.test(email) || email.length > 120) return null;
+  return { nama, email };
 }
 
 /** A usable appointment request from the model's answer, or null. */

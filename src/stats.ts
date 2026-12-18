@@ -36,7 +36,8 @@ export interface Stats {
   perDay: { date: string; byAgent: Record<string, number> }[];
   perAgent: { id: string; messages: number; maklumatTiada: number; perluStaf: number; kecemasan: number }[];
   gaps: Pick<ChatRecord, "ts" | "agentId" | "question">[];
-  flagged: Pick<ChatRecord, "ts" | "conversationId" | "agentId" | "question" | "reply" | "kecemasan" | "perluStaf">[];
+  flagged: (Pick<ChatRecord, "ts" | "conversationId" | "agentId" | "question" | "reply" | "kecemasan" | "perluStaf" | "telefon" | "sebabStaf">
+    & { susulan: { nama: string; email: string } | null })[];
   recent: Pick<ChatRecord, "ts" | "conversationId" | "agentId" | "question" | "reply" | "error">[];
 }
 
@@ -85,6 +86,8 @@ export function computeStats(records: ChatRecord[], agents: Agent[], range: Rang
   }
 
   const newestFirst = [...inRange].reverse();
+  const followUps = new Map<string, { nama: string; email: string }>();
+  for (const record of records) if (record.susulan) followUps.set(record.conversationId, record.susulan);
   return {
     range,
     generatedAt: now.toISOString(),
@@ -119,7 +122,11 @@ export function computeStats(records: ChatRecord[], agents: Agent[], range: Rang
     flagged: newestFirst
       .filter((record) => (record.kecemasan || record.perluStaf) && !record.error)
       .slice(0, LIST_LIMIT)
-      .map(({ ts, conversationId, agentId, question, reply, kecemasan, perluStaf }) => ({ ts, conversationId, agentId, question, reply, kecemasan, perluStaf })),
+      .map(({ ts, conversationId, agentId, question, reply, kecemasan, perluStaf, telefon, sebabStaf }) => ({
+        ts, conversationId, agentId, question, reply, kecemasan, perluStaf, telefon, sebabStaf,
+        // The name and e-mail often come a message or two later in the same conversation.
+        susulan: followUps.get(conversationId) ?? null,
+      })),
     recent: newestFirst.slice(0, LIST_LIMIT).map(({ ts, conversationId, agentId, question, reply, error }) => ({ ts, conversationId, agentId, question, reply, error })),
   };
 }

@@ -150,3 +150,8 @@ td.msg { min-width: 220px; max-width: 420px; white-space: pre-wrap; overflow-wra
 .latih-link { border: 1px solid var(--border); background: var(--surface-1); color: var(--text-primary); text-decoration: none; padding: 6px 14px; border-radius: 8px; font-weight: 600; }
 .latih-link:hover { background: var(--page); }
 .latih-link:focus-visible { outline: 2px solid var(--series-1); outline-offset: 2px; }
+td.nowrap { white-space: nowrap; }
+.phone-link, .contact a { color: var(--series-1); text-decoration: none; font-variant-numeric: tabular-nums; }
+.phone-link:hover, .contact a:hover { text-decoration: underline; }
+.contact { display: flex; flex-direction: column; }
+.subtle-cell { color: var(--text-secondary); }

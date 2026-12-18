@@ -47,6 +47,11 @@ services:
       WHATSAPP_TEMPLATE_LANGUAGE: ${WHATSAPP_TEMPLATE_LANGUAGE:-}
       INBOX_TOKEN: ${INBOX_TOKEN:-}
       INBOX_PORT: "3003"
+      # Staff e-mails for chats that need staff (deploy/setup-email.sh).
+      SMTP_USER: ${SMTP_USER:-}
+      SMTP_PASS: ${SMTP_PASS:-}
+      ALERT_EMAIL: ${ALERT_EMAIL:-}
+      DASHBOARD_HOST: ${DASHBOARD_HOST:-}
     volumes:
       - chatdata:/app/data
     labels:

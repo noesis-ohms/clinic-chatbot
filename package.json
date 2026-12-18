@@ -15,10 +15,12 @@
     "whatsapp": "node --env-file-if-exists=.env src/whatsapp.ts"
   },
   "dependencies": {
-    "@anthropic-ai/sdk": "^1.18.0"
+    "@anthropic-ai/sdk": "^1.18.0",
+    "nodemailer": "^10.6.7"
   },
   "devDependencies": {
     "@types/node": "^24.19.4",
+    "@types/nodemailer": "^8.0.2",
     "exceljs": "^4.4.0",
     "typescript": "^7.0.2"
   }

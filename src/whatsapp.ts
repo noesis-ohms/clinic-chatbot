@@ -3,7 +3,8 @@ import { createHmac, timingSafeEqual } from "node:crypto";
 import { createServer, type IncomingMessage, type Server } from "node:http";
 import { parseArgs } from "node:util";
 import { loadAgentTeam } from "./agents.ts";
-import { answer, DEFAULT_MODEL, type BotReply, type ChatTurn, type Tempahan } from "./bot.ts";
+import { answer, DEFAULT_MODEL, type BotReply, type ChatTurn, type SebabStaf, type Susulan, type Tempahan } from "./bot.ts";
+import { smtpMailer, staffEmail, type StaffCase } from "./emel.ts";
 import { appointmentUpdateText, bookingContext, bookingReply, fatihBooker, readAppointmentUpdate, validBookingDate, type AppointmentUpdate, type BookingStatus } from "./fatih.ts";
 import { kandunganPaths, kandunganReader } from "./kandungan.ts";
 import { appendRecord, DEFAULT_LOG_PATH, type ChatRecord } from "./log.ts";
@@ -104,6 +105,8 @@ interface Chat {
   limitNoticeSent: boolean;
   /** Messages from one number are answered one at a time, in order. */
   queue: Promise<void>;
+  /** The open staff case in this conversation: staff are e-mailed once when it opens, once when details come. */
+  kes?: { sebab: SebabStaf | null; kecemasan: boolean; susulan?: Susulan };
 }
 
 export interface WhatsAppBotOptions {
@@ -117,6 +120,8 @@ export interface WhatsAppBotOptions {
   pseudonym: (from: string) => string;
   /** Sends a confirmed appointment request to the clinic (Fatih). Without it, requests are not sent. */
   book?: (from: string, messageId: string, tempahan: Tempahan) => Promise<BookingStatus>;
+  /** Tells the clinic about a chat that needs staff (by e-mail). Failures are logged, never shown to the patient. */
+  notifyStaff?: (kes: StaffCase) => Promise<void>;
   /** True while staff have taken a chat over: the bot then reads along but does not answer. */
   paused?: (from: string) => boolean;
   now?: () => number;
@@ -152,6 +157,27 @@ export class WhatsAppBot {
     const chat = this.chatFor(from);
     chat.history.push({ role: "assistant", text });
     chat.history.splice(0, Math.max(0, chat.history.length - MAX_HISTORY));
+  }
+
+  /** Opens a staff case on the first message that needs staff, and e-mails the clinic about it and about the patient's details. */
+  private async followUp(chat: Chat, message: IncomingWhatsApp, result: BotReply, now: number): Promise<void> {
+    const emails: StaffCase[] = [];
+    const base = { telefon: message.from, namaWhatsApp: message.name, masa: new Date(now) };
+    if ((result.perluStaf || result.kecemasan) && (!chat.kes || (result.kecemasan && !chat.kes.kecemasan))) {
+      chat.kes = { sebab: result.sebabStaf ?? chat.kes?.sebab ?? null, kecemasan: result.kecemasan, susulan: result.susulan ?? chat.kes?.susulan };
+      emails.push({ ...base, jenis: "baru", sebab: chat.kes.sebab, kecemasan: chat.kes.kecemasan, susulan: chat.kes.susulan });
+    } else if (chat.kes && result.susulan && !chat.kes.susulan) {
+      chat.kes.susulan = result.susulan;
+      emails.push({ ...base, jenis: "butiran", sebab: chat.kes.sebab, kecemasan: chat.kes.kecemasan, susulan: result.susulan });
+    }
+    if (!this.options.notifyStaff) return;
+    for (const kes of emails) {
+      try {
+        await this.options.notifyStaff(kes);
+      } catch (error) {
+        console.error(`Staff e-mail not sent: ${error instanceof Error ? error.message : error}`);
+      }
+    }
   }
 
   private chatFor(from: string): Chat {
@@ -205,12 +231,20 @@ export class WhatsAppBot {
       if (tempahan && this.options.book) {
         status = validBookingDate(tempahan.tarikh, new Date(now)) ? await this.options.book(message.from, message.id, tempahan) : "invalid";
         result.reply = bookingReply(status, tempahan);
-        if (status === "error") result.perluStaf = true;
+        if (status === "error") {
+          result.perluStaf = true;
+          result.sebabStaf = "temujanji";
+        }
       }
       await send(message.from, result.reply.slice(0, MAX_TEXT));
       chat.history.push({ role: "user", text: question }, { role: "assistant", text: result.reply, agentId: result.agentId });
       chat.history.splice(0, Math.max(0, chat.history.length - MAX_HISTORY));
-      log({ ...base, ...result, ...(status ? { tempahan: status } : {}), latencyMs: this.now() - now });
+      const needsStaff = result.perluStaf || result.kecemasan;
+      log({
+        ...base, ...result, ...(status ? { tempahan: status } : {}), latencyMs: this.now() - now,
+        ...(needsStaff || result.susulan ? { telefon: message.from } : {}),
+      });
+      await this.followUp(chat, message, result, now);
     } catch (error) {
       const reason = error instanceof Error ? error.message : String(error);
       log({
@@ -352,6 +386,27 @@ export function graphSender(token: string, phoneNumberId: string, apiVersion: st
   };
 }
 
+/** E-mails new staff cases when SMTP_USER and SMTP_PASS are set (deploy/setup-email.sh). */
+function mailStaff(): ((kes: StaffCase) => Promise<void>) | undefined {
+  const user = process.env.SMTP_USER;
+  const pass = process.env.SMTP_PASS;
+  if (!user || !pass) {
+    console.log("Staff e-mails: off (run deploy/setup-email.sh)");
+    return undefined;
+  }
+  const to = process.env.ALERT_EMAIL || user;
+  const mail = smtpMailer({
+    host: process.env.SMTP_HOST || "smtp.gmail.com", port: Number(process.env.SMTP_PORT || 465), user, pass,
+    from: `Chatbot klinik <${user}>`, to,
+  });
+  const dashboardUrl = process.env.DASHBOARD_HOST ? `https://${process.env.DASHBOARD_HOST}/dashboard/` : undefined;
+  console.log("Staff e-mails: on");
+  return async (kes) => {
+    const { subject, text } = staffEmail(kes, dashboardUrl);
+    await mail(subject, text);
+  };
+}
+
 if (import.meta.main) {
   const { values } = parseArgs({
     options: {
@@ -416,6 +471,7 @@ if (import.meta.main) {
     send,
     log: (record) => appendRecord(values.log, record),
     paused: (from) => inbox.staffActive(from),
+    notifyStaff: mailStaff(),
     pseudonym: (from) => createHmac("sha256", appSecret).update(from).digest("hex").slice(0, 12),
   });
   const port = Number(process.env.PORT ?? 3002);
