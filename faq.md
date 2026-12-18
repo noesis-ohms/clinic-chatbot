@@ -56,6 +56,21 @@ datang khusus untuk doktor tertentu.
 - Dr Anwar Ashyraff Bin Abd Aziz: GP, pembedahan kecil, sunat, kesihatan lelaki,
   pengurusan berat badan, suntikan lutut, buang cyst dan ketuat, STI/STD.
 
+### Kehamilan: buku pink dan ultrasound
+
+- Buka buku pink (rekod antenatal ibu mengandung) boleh dibuat di Klinik Teratai.
+- Dr Noor Farihah Binti Asri memantau penjagaan antenatal (pemeriksaan kandungan)
+  ibu yang buka buku pink di sini.
+- Harga buka buku pink belum ada dalam senarai harga. Minta pesakit tanya staf
+  klinik atau WhatsApp Klinik Teratai di 012-600 9784.
+- Ultrasound kandungan dibuat oleh Dr Farihah: scan trimester pertama, scan
+  trimester kedua dan ketiga, NT scan, detail scan, anatomy scan dan gender scan.
+  Harga ada di bahagian "Ultrasound" di bawah.
+- Pakej antenatal juga ada (Essential, Premier dan Signature). Harga ada di
+  bahagian "Pemeriksaan kesihatan" di bawah.
+- Buku pink dan ultrasound lebih baik ditempah dahulu supaya staf boleh semak
+  slot Dr Farihah.
+
 ### FOMEMA
 
 - Hanya di Klinik Teratai Al-Fatih, Skudai.
