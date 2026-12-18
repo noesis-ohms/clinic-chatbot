@@ -7,6 +7,7 @@ import { answer, DEFAULT_MODEL, type BotReply, type ChatTurn, type Tempahan } fr
 import { appointmentUpdateText, bookingContext, bookingReply, fatihBooker, readAppointmentUpdate, validBookingDate, type AppointmentUpdate, type BookingStatus } from "./fatih.ts";
 import { loadFaq } from "./faq.ts";
 import { appendRecord, DEFAULT_LOG_PATH, type ChatRecord } from "./log.ts";
+import { createInboxServer, DEFAULT_INBOX_PATH, Inbox } from "./inbox.ts";
 import { DEFAULT_OTAK_PATH, otakReader } from "./otak.ts";
 import { FALLBACK_REPLY } from "./prompt.ts";
 
@@ -37,6 +38,8 @@ export interface IncomingWhatsApp {
   from: string;
   type: string;
   text?: string;
+  /** The patient's WhatsApp profile name, when Meta sends it. */
+  name?: string;
 }
 
 /** Pulls the patients' messages out of a webhook payload. Status updates and other events are ignored. */
@@ -46,7 +49,12 @@ export function parseWebhook(payload: unknown): IncomingWhatsApp[] {
   if (!Array.isArray(entries)) return messages;
   for (const entry of entries) {
     for (const change of (entry as { changes?: unknown[] })?.changes ?? []) {
-      const value = (change as { value?: { messages?: unknown[] } })?.value;
+      const value = (change as { value?: { messages?: unknown[]; contacts?: unknown[] } })?.value;
+      const names = new Map<string, string>();
+      for (const contact of value?.contacts ?? []) {
+        const c = contact as { wa_id?: unknown; profile?: { name?: unknown } };
+        if (typeof c.wa_id === "string" && typeof c.profile?.name === "string") names.set(c.wa_id, c.profile.name);
+      }
       for (const raw of value?.messages ?? []) {
         const message = raw as { id?: unknown; from?: unknown; type?: unknown; text?: { body?: unknown } };
         if (typeof message.id !== "string" || typeof message.from !== "string" || typeof message.type !== "string") continue;
@@ -55,11 +63,28 @@ export function parseWebhook(payload: unknown): IncomingWhatsApp[] {
           from: message.from,
           type: message.type,
           text: typeof message.text?.body === "string" ? message.text.body : undefined,
+          ...(names.has(message.from) ? { name: names.get(message.from) } : {}),
         });
       }
     }
   }
   return messages;
+}
+
+/** Pulls delivery and read receipts (sent, delivered, read, failed) out of a webhook payload. */
+export function parseStatuses(payload: unknown): { id: string; status: string }[] {
+  const statuses: { id: string; status: string }[] = [];
+  const entries = (payload as { entry?: unknown[] })?.entry;
+  if (!Array.isArray(entries)) return statuses;
+  for (const entry of entries) {
+    for (const change of (entry as { changes?: unknown[] })?.changes ?? []) {
+      for (const raw of (change as { value?: { statuses?: unknown[] } })?.value?.statuses ?? []) {
+        const status = raw as { id?: unknown; status?: unknown };
+        if (typeof status.id === "string" && typeof status.status === "string") statuses.push({ id: status.id, status: status.status });
+      }
+    }
+  }
+  return statuses;
 }
 
 /** Checks Meta's X-Hub-Signature-256 header: an HMAC of the raw body with the app secret. */
@@ -92,6 +117,8 @@ export interface WhatsAppBotOptions {
   pseudonym: (from: string) => string;
   /** Sends a confirmed appointment request to the clinic (Fatih). Without it, requests are not sent. */
   book?: (from: string, messageId: string, tempahan: Tempahan) => Promise<BookingStatus>;
+  /** True while staff have taken a chat over: the bot then reads along but does not answer. */
+  paused?: (from: string) => boolean;
   now?: () => number;
 }
 
@@ -120,6 +147,13 @@ export class WhatsAppBot {
     return chat.queue;
   }
 
+  /** Staff answered this number from the dashboard: the bot keeps it in the history for when it answers again. */
+  noteStaffReply(from: string, text: string): void {
+    const chat = this.chatFor(from);
+    chat.history.push({ role: "assistant", text });
+    chat.history.splice(0, Math.max(0, chat.history.length - MAX_HISTORY));
+  }
+
   private chatFor(from: string): Chat {
     const now = this.now();
     for (const [number, chat] of this.chats) {
@@ -140,6 +174,13 @@ export class WhatsAppBot {
   private async process(chat: Chat, message: IncomingWhatsApp): Promise<void> {
     const { send, log, getReply } = this.options;
     const now = this.now();
+    if (this.options.paused?.(message.from)) {
+      if (message.text?.trim()) {
+        chat.history.push({ role: "user", text: message.text.trim() });
+        chat.history.splice(0, Math.max(0, chat.history.length - MAX_HISTORY));
+      }
+      return;
+    }
     chat.recent = chat.recent.filter((time) => now - time < 60 * 60 * 1000);
     if (chat.recent.length >= HOURLY_LIMIT) {
       if (!chat.limitNoticeSent) {
@@ -186,6 +227,8 @@ export interface WebhookOptions {
   verifyToken: string;
   appSecret: string;
   onMessage: (message: IncomingWhatsApp) => void;
+  /** Delivery and read receipts for messages sent. */
+  onStatus?: (status: { id: string; status: string }) => void;
   /** Fatih's token: it signs its appointment updates (X-Fatih-Signature). Without it, updates are refused. */
   fatihToken?: string;
   onAppointment?: (update: AppointmentUpdate) => void;
@@ -208,7 +251,7 @@ export async function tellPatient(
 }
 
 /** The webhook Meta calls: GET to verify the URL once, POST for each event. Any path ending in /webhook. */
-export function createWebhookServer({ verifyToken, appSecret, onMessage, fatihToken, onAppointment }: WebhookOptions): Server {
+export function createWebhookServer({ verifyToken, appSecret, onMessage, onStatus, fatihToken, onAppointment }: WebhookOptions): Server {
   return createServer(async (req, res) => {
     const url = new URL(req.url ?? "/", "http://localhost");
     if (url.pathname.endsWith("/fatih/appointment") && req.method === "POST") {
@@ -255,6 +298,7 @@ export function createWebhookServer({ verifyToken, appSecret, onMessage, fatihTo
       return;
     }
     for (const message of parseWebhook(payload)) onMessage(message);
+    if (onStatus) for (const status of parseStatuses(payload)) onStatus(status);
   });
 }
 
@@ -290,7 +334,8 @@ export function graphTemplateSender(token: string, phoneNumberId: string, apiVer
 
 /** Sends a text message through the WhatsApp Cloud API. */
 export function graphSender(token: string, phoneNumberId: string, apiVersion: string) {
-  return async (to: string, text: string): Promise<void> => {
+  /** Resolves to WhatsApp's id for the message, used to match its delivery and read receipts. */
+  return async (to: string, text: string): Promise<string | undefined> => {
     const response = await fetch(`https://graph.facebook.com/${apiVersion}/${phoneNumberId}/messages`, {
       method: "POST",
       headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
@@ -301,6 +346,9 @@ export function graphSender(token: string, phoneNumberId: string, apiVersion: st
       const detail = await response.text().catch(() => "");
       throw new Error(`WhatsApp send failed (${response.status}): ${detail.slice(0, 300)}`);
     }
+    const result = (await response.json().catch(() => null)) as { messages?: { id?: unknown }[] } | null;
+    const id = result?.messages?.[0]?.id;
+    return typeof id === "string" ? id : undefined;
   };
 }
 
@@ -311,6 +359,7 @@ if (import.meta.main) {
       agents: { type: "string", default: "agents" },
       log: { type: "string", default: DEFAULT_LOG_PATH },
       otak: { type: "string", default: DEFAULT_OTAK_PATH },
+      inbox: { type: "string", default: DEFAULT_INBOX_PATH },
     },
   });
   const env = (name: string): string => {
@@ -324,10 +373,26 @@ if (import.meta.main) {
   const appSecret = env("WHATSAPP_APP_SECRET");
   const verifyToken = env("WHATSAPP_VERIFY_TOKEN");
   const apiVersion = process.env.WHATSAPP_API_VERSION || "v23.0";
-  const send = graphSender(env("WHATSAPP_TOKEN"), env("WHATSAPP_PHONE_NUMBER_ID"), apiVersion);
+  const sendRaw = graphSender(env("WHATSAPP_TOKEN"), env("WHATSAPP_PHONE_NUMBER_ID"), apiVersion);
+  // Everything the bot sends also goes into the inbox, so staff see the whole chat on the dashboard.
+  const inbox = new Inbox(values.inbox);
+  const send = async (to: string, text: string): Promise<void> => {
+    try {
+      inbox.outgoing(to, text, "bot", await sendRaw(to, text));
+    } catch (error) {
+      inbox.outgoing(to, text, "bot", undefined, true);
+      throw error;
+    }
+  };
   const template = process.env.WHATSAPP_TEMPLATE_APPOINTMENT;
-  const sendTemplate = template
+  const templateRaw = template
     ? graphTemplateSender(env("WHATSAPP_TOKEN"), env("WHATSAPP_PHONE_NUMBER_ID"), apiVersion, template, process.env.WHATSAPP_TEMPLATE_LANGUAGE || "ms")
+    : undefined;
+  const sendTemplate = templateRaw
+    ? async (to: string, params: string[]) => {
+      await templateRaw(to, params);
+      inbox.outgoing(to, `[Templat] ${params.join(" · ")}`, "bot");
+    }
     : undefined;
   env("ANTHROPIC_API_KEY");
 
@@ -346,6 +411,7 @@ if (import.meta.main) {
     book,
     send,
     log: (record) => appendRecord(values.log, record),
+    paused: (from) => inbox.staffActive(from),
     pseudonym: (from) => createHmac("sha256", appSecret).update(from).digest("hex").slice(0, 12),
   });
   const port = Number(process.env.PORT ?? 3002);
@@ -354,6 +420,21 @@ if (import.meta.main) {
     tellPatient(update, send, sendTemplate).catch((error) =>
       console.error(`Appointment ${update.appointmentId} update not sent: ${error instanceof Error ? error.message : error}`));
   };
-  createWebhookServer({ verifyToken, appSecret, onMessage: (message) => void bot.handle(message), fatihToken: process.env.FATIH_TOKEN, onAppointment })
-    .listen(port, host, () => console.log(`WhatsApp webhook: http://${host}:${port}/webhook`));
+  const onMessage = (message: IncomingWhatsApp) => {
+    inbox.incoming(message);
+    void bot.handle(message);
+  };
+  createWebhookServer({
+    verifyToken, appSecret, onMessage, onStatus: ({ id, status }) => inbox.receipt(id, status), fatihToken: process.env.FATIH_TOKEN, onAppointment,
+  }).listen(port, host, () => console.log(`WhatsApp webhook: http://${host}:${port}/webhook`));
+
+  // The dashboard's way in: a separate port that Traefik does not route, locked with INBOX_TOKEN.
+  const inboxToken = process.env.INBOX_TOKEN;
+  if (inboxToken) {
+    const inboxPort = Number(process.env.INBOX_PORT ?? 3003);
+    createInboxServer({ inbox, token: inboxToken, send: sendRaw, onStaffReply: (phone, text) => bot.noteStaffReply(phone, text) })
+      .listen(inboxPort, host, () => console.log(`Inbox for the dashboard: port ${inboxPort}`));
+  } else {
+    console.log("Inbox for the dashboard: off (set INBOX_TOKEN)");
+  }
 }

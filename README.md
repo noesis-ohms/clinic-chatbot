@@ -107,6 +107,14 @@ The bot learns from its chats, but only what staff approve.
 
 Suggestions need `ANTHROPIC_API_KEY` in the dashboard's environment (Docker Compose passes it on). Without it, staff can still add lessons by hand. In a terminal: `npm run chat -- --otak data/otak.json`.
 
+## Peti masuk (staff answer WhatsApp from the dashboard)
+
+The dashboard's **Peti masuk WhatsApp** page lists every WhatsApp chat, with the patient's, the bot's and staff messages and their ticks (sent, delivered, read). Staff can answer from there, on a computer or a phone browser.
+
+- When staff reply, the bot stops answering that chat for 12 hours. **Ambil alih** / **Serah kepada bot** switch it by hand.
+- WhatsApp allows ordinary replies only within 24 hours of the patient's last message; after that the page says so and hides the box.
+- The WhatsApp service owns the chats (`data/inbox.json`, readable by its owner only; chats quiet for 60 days are dropped) and the WhatsApp key. The dashboard reaches it on port 3003, which Traefik does not route, with `INBOX_TOKEN` (made by `deploy/setup-docker.sh`).
+
 ## Check changes
 
 ```bash

@@ -31,6 +31,8 @@ fi
 set_var DASHBOARD_HOST "$host"
 # The chat log holds patients' messages, so the dashboard always asks for a password.
 grep -q '^DASHBOARD_PASSWORD=.' .env || set_var DASHBOARD_PASSWORD "$(openssl rand -base64 18 | tr -d '/+=')"
+# Lets the dashboard read and answer WhatsApp chats through the bot (Peti masuk).
+grep -q '^INBOX_TOKEN=.' .env || set_var INBOX_TOKEN "$(openssl rand -hex 32)"
 
 docker compose up -d --build
 

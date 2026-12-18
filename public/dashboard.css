@@ -173,3 +173,7 @@ h3 { font-size: 13px; font-weight: 600; margin: 18px 0 6px; color: var(--text-se
 .otak-add form { display: flex; flex-direction: column; gap: 10px; margin-top: 10px; max-width: 560px; }
 .otak-add button { align-self: flex-start; }
 [hidden] { display: none !important; }
+.head-actions { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+.inbox-link { background: #0f7656; color: #fff; text-decoration: none; padding: 7px 14px; border-radius: 8px; font-weight: 600; }
+.inbox-link:hover { filter: brightness(1.08); }
+.inbox-link:focus-visible { outline: 2px solid var(--series-1); outline-offset: 2px; }

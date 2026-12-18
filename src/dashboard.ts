@@ -16,6 +16,9 @@ const STATIC_FILES: Record<string, { file: string; type: string }> = {
   "/": { file: "index.html", type: "text/html; charset=utf-8" },
   "/dashboard.css": { file: "dashboard.css", type: "text/css; charset=utf-8" },
   "/dashboard.js": { file: "dashboard.js", type: "text/javascript; charset=utf-8" },
+  "/peti-masuk.html": { file: "peti-masuk.html", type: "text/html; charset=utf-8" },
+  "/inbox.css": { file: "inbox.css", type: "text/css; charset=utf-8" },
+  "/inbox.js": { file: "inbox.js", type: "text/javascript; charset=utf-8" },
 };
 const SECURITY_HEADERS = {
   "Cache-Control": "no-store",
@@ -33,6 +36,24 @@ export interface DashboardOptions {
   otakPath?: string;
   /** Asks Claude for new lessons from recent chats. Missing when no Claude API key is set. */
   suggest?: () => Promise<OtakItem[]>;
+  /** The WhatsApp service's inbox API (src/inbox.ts). Without it the inbox page says it is off. */
+  inbox?: { url: string; token: string };
+}
+
+/** Passes an inbox request on to the WhatsApp service, which holds the chats and the WhatsApp key. */
+async function forwardInbox(res: ServerResponse, inbox: DashboardOptions["inbox"], path: string, body?: unknown): Promise<void> {
+  if (!inbox) return sendJson(res, 503, { ralat: "Peti masuk belum aktif: bot WhatsApp perlu berjalan dengan INBOX_TOKEN." });
+  try {
+    const response = await fetch(`${inbox.url.replace(/\/$/, "")}${path}`, {
+      method: body === undefined ? "GET" : "POST",
+      headers: { Authorization: `Bearer ${inbox.token}`, ...(body === undefined ? {} : { "Content-Type": "application/json" }) },
+      body: body === undefined ? undefined : JSON.stringify(body),
+      signal: AbortSignal.timeout(20_000),
+    });
+    sendJson(res, response.status, await response.json().catch(() => ({ ralat: "Jawapan tidak sah." })));
+  } catch {
+    sendJson(res, 502, { ralat: "Tidak dapat menghubungi bot WhatsApp. Pastikan ia berjalan." });
+  }
 }
 
 const MAX_BODY = 64 * 1024;
@@ -68,7 +89,7 @@ export async function runSuggest(otakPath: string, suggest: () => Promise<OtakIt
   return added;
 }
 
-export function createDashboardServer({ logPath, team, password, otakPath = DEFAULT_OTAK_PATH, suggest }: DashboardOptions): Server {
+export function createDashboardServer({ logPath, team, password, otakPath = DEFAULT_OTAK_PATH, suggest, inbox }: DashboardOptions): Server {
   let suggesting = false;
   return createServer(async (req, res) => {
     if (password && !hasPassword(req.headers.authorization, password)) {
@@ -77,6 +98,15 @@ export function createDashboardServer({ logPath, team, password, otakPath = DEFA
       return;
     }
     const url = new URL(req.url ?? "/", "http://localhost");
+    if (url.pathname === "/api/inbox" && req.method === "GET") return forwardInbox(res, inbox, "/chats");
+    const inboxMatch = /^\/api\/inbox\/(\d{6,20})(?:\/(hantar|ambil|baca))?$/.exec(url.pathname);
+    if (inboxMatch && !inboxMatch[2] && req.method === "GET") return forwardInbox(res, inbox, `/chats/${inboxMatch[1]}`);
+    if (inboxMatch?.[2] && req.method === "POST") {
+      if (!fromDashboard(req)) return sendJson(res, 403, { ralat: "Ditolak." });
+      const body = await readJson(req);
+      if (!body) return sendJson(res, 400, { ralat: "Data tidak sah." });
+      return forwardInbox(res, inbox, `/chats/${inboxMatch[1]}/${inboxMatch[2]}`, body);
+    }
     if (url.pathname === "/api/otak" && req.method === "GET") {
       const otak = loadOtak(otakPath);
       const items = [...otak.items].sort((a, b) => STATUS_ORDER[a.status] - STATUS_ORDER[b.status] || b.dibuat.localeCompare(a.dibuat));
@@ -84,11 +114,7 @@ export function createDashboardServer({ logPath, team, password, otakPath = DEFA
       return;
     }
     if (url.pathname.startsWith("/api/otak") && req.method === "POST") {
-      // A custom header and a JSON body: a form on another site cannot send these with the saved password.
-      if (req.headers["x-dashboard"] !== "1" || !String(req.headers["content-type"] ?? "").startsWith("application/json")) {
-        sendJson(res, 403, { ralat: "Ditolak." });
-        return;
-      }
+      if (!fromDashboard(req)) return sendJson(res, 403, { ralat: "Ditolak." });
       const body = await readJson(req);
       if (!body) {
         sendJson(res, 400, { ralat: "Data tidak sah." });
@@ -151,6 +177,11 @@ export function createDashboardServer({ logPath, team, password, otakPath = DEFA
   });
 }
 
+/** A custom header and a JSON body: a form on another site cannot send these with the saved password. */
+function fromDashboard(req: IncomingMessage): boolean {
+  return req.headers["x-dashboard"] === "1" && String(req.headers["content-type"] ?? "").startsWith("application/json");
+}
+
 function hasPassword(header: string | undefined, password: string): boolean {
   const match = /^Basic (.+)$/i.exec(header ?? "");
   if (!match) return false;
@@ -187,7 +218,8 @@ if (import.meta.main) {
   const suggest = client
     ? () => suggestLessons({ client, model, faq: loadFaq(values.faq), otak: loadOtak(values.otak), records: readRecords(values.log) })
     : undefined;
-  const server = createDashboardServer({ logPath: values.log, team: loadAgentTeam(values.agents), password, otakPath: values.otak, suggest });
+  const inbox = process.env.INBOX_URL && process.env.INBOX_TOKEN ? { url: process.env.INBOX_URL, token: process.env.INBOX_TOKEN } : undefined;
+  const server = createDashboardServer({ logPath: values.log, team: loadAgentTeam(values.agents), password, otakPath: values.otak, suggest, inbox });
   if (suggest) {
     // Once a week, by itself: checked every 6 hours, so a restart doesn't skip a week.
     const weekly = () => {

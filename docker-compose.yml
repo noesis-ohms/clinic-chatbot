@@ -11,6 +11,9 @@ services:
       # For the brain's suggestions (Otak bot). Without it, staff can still add lessons by hand.
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
       CLAUDE_MODEL: ${CLAUDE_MODEL:-}
+      # Peti masuk: the WhatsApp service's inbox, on a port Traefik does not route.
+      INBOX_URL: http://whatsapp:3003
+      INBOX_TOKEN: ${INBOX_TOKEN:-}
     volumes:
       - chatdata:/app/data
     labels:
@@ -42,6 +45,8 @@ services:
       FATIH_BRANCH_ID: ${FATIH_BRANCH_ID:-}
       WHATSAPP_TEMPLATE_APPOINTMENT: ${WHATSAPP_TEMPLATE_APPOINTMENT:-}
       WHATSAPP_TEMPLATE_LANGUAGE: ${WHATSAPP_TEMPLATE_LANGUAGE:-}
+      INBOX_TOKEN: ${INBOX_TOKEN:-}
+      INBOX_PORT: "3003"
     volumes:
       - chatdata:/app/data
     labels:
