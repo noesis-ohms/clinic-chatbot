@@ -205,7 +205,7 @@ test("the reply goes out with how it was made; the live step is cleared; the tra
     penyambut: { ejen: "kak-liza", sebab: "salam", kecemasan: false, ms: 1 },
     ejen: { id: "kak-liza", nama: "Kak Liza", peranan: "x", bahan: ["FAQ"], ms: 2 },
     semakan: { perluStaf: false, sebabStaf: null, maklumatTiada: false, tempahan: null, susulan: false, ditolak: false },
-    token: 3,
+    kosUsd: 0.001,
   };
   const bot = new WhatsAppBot({
     getReply: async (_q, _h, onLangkah) => {

@@ -183,7 +183,7 @@ test("each reply says how it was made, and each step is told as it starts", asyn
   assert.equal(j.ejen.nama, "Kak Liza");
   assert.deepEqual(j.ejen.bahan, ["Peraturan bersama", "FAQ", "Gaya balasan", "Jadual doktor", "Tempahan ditutup", "0 mesej sebelum ini"]);
   assert.deepEqual(j.semakan, { perluStaf: false, sebabStaf: null, maklumatTiada: false, tempahan: null, susulan: false, ditolak: false });
-  assert.equal(j.token, 220);
+  assert.ok(j.kosUsd > 0 && j.kosUsd < 0.001);
   // The roster goes to the agent as its own block, after the cached ones.
   const system = requests[1]!.system as { text: string; cache_control?: unknown }[];
   assert.equal(system.at(-1)!.text, "Jadual doktor: Dr Paan");

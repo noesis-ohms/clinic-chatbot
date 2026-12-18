@@ -11,7 +11,7 @@ const dateFormat = new Intl.DateTimeFormat("ms-MY", { timeZone: TZ, day: "numeri
 const dayKey = new Intl.DateTimeFormat("en-CA", { timeZone: TZ, year: "numeric", month: "2-digit", day: "2-digit" });
 
 const $ = (id) => document.getElementById(id);
-const state = { chats: [], open: null, chat: null, signature: "", sending: false, ejen: [], aliran: null };
+const state = { chats: [], open: null, chat: null, signature: "", sending: false, ejen: [], aliran: null, myr: 4.3 };
 
 function el(tag, props = {}, children = []) {
   const node = document.createElement(tag);
@@ -274,7 +274,8 @@ function bukaAliran(m) {
   const hantar = nod("hantar", "Dihantar", [
     el("p", { class: "nod-teks", text: pendek(m.teks, 220) }),
     baris("Masa", timeFormat.format(new Date(m.ts))),
-    baris("Jumlah", `${saat(j.penyambut.ms + j.ejen.ms)} · ${j.token.toLocaleString("ms-MY")} token`),
+    baris("Masa jawab", saat(j.penyambut.ms + j.ejen.ms)),
+    typeof j.kosUsd === "number" ? baris("Kos", `RM${(j.kosUsd * state.myr).toFixed(3)}`) : null,
   ]);
   const lajur4 = el("div", { class: "lajur" }, [semakan]);
   const lajur5 = el("div", { class: "lajur" }, [hantar]);
@@ -450,6 +451,7 @@ $("composer").addEventListener("submit", async (event) => {
 
 $("search").addEventListener("input", renderList);
 
+fetch("api/kadar").then((r) => r.json()).then((k) => { if (k.myr > 1) state.myr = k.myr; }).catch(() => {});
 fetch("api/ejen").then((r) => r.json()).then((d) => { state.ejen = d.ejen ?? []; }).catch(() => {});
 loadList().then(() => {
   const phone = location.hash.slice(1);

@@ -1,5 +1,6 @@
 import type Anthropic from "@anthropic-ai/sdk";
 import { DEFAULT_AGENT_ID, findAgent, type AgentTeam } from "./agents.ts";
+import { costUsd } from "./stats.ts";
 import { buildAgentPrompt, buildRouterPrompt, buildSharedPrompt, FALLBACK_REPLY } from "./prompt.ts";
 
 /** The model the bot uses unless CLAUDE_MODEL names another. Haiku 5.5 is the low-cost choice for FAQ answers. */
@@ -86,7 +87,8 @@ export interface Jejak {
     susulan: boolean;
     ditolak: boolean;
   };
-  token: number;
+  /** What the two requests cost, at list prices, in US dollars. */
+  kosUsd: number;
 }
 
 /** What the bot is doing right now, for the dashboard: picking the agent, then that agent writing. */
@@ -212,7 +214,7 @@ export async function answer({ client, team, faq, question, history = [], model 
       ],
     },
     semakan,
-    token: usage.input + usage.output + usage.cacheRead + usage.cacheWrite,
+    kosUsd: costUsd(usage, model),
   });
 
   if (!reply) {

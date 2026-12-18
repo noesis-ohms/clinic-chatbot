@@ -201,7 +201,7 @@ test("a bot reply keeps how it was made; the bot's current step shows until it i
     penyambut: { ejen: "kak-liza", sebab: "salam", kecemasan: false, ms: 1 },
     ejen: { id: "kak-liza", nama: "Kak Liza", peranan: "x", bahan: ["FAQ"], ms: 2 },
     semakan: { perluStaf: false, sebabStaf: null, maklumatTiada: false, tempahan: null, susulan: false, ditolak: false },
-    token: 3,
+    kosUsd: 0.001,
   };
   inbox.outgoing("60111", "Hai!", "bot", "wa1", false, undefined, jejak);
   inbox.outgoing("60111", "Saya staf", "staf", "wa2", false, "Ali", jejak);

@@ -464,6 +464,7 @@ export function createDashboardServer({
       res.writeHead(405, SECURITY_HEADERS).end();
       return;
     }
+    if (url.pathname === "/api/kadar" && req.method === "GET") return sendJson(res, 200, kadar);
     if (url.pathname === "/api/ejen" && req.method === "GET") {
       return sendJson(res, 200, { ejen: team.agents.map((a) => ({ id: a.id, nama: a.nama, peranan: a.peranan })) });
     }
