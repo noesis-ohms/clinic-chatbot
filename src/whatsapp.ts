@@ -5,7 +5,7 @@ import { parseArgs } from "node:util";
 import { loadAgentTeam } from "./agents.ts";
 import { answer, DEFAULT_MODEL, type BotReply, type ChatTurn, type Tempahan } from "./bot.ts";
 import { appointmentUpdateText, bookingContext, bookingReply, fatihBooker, readAppointmentUpdate, validBookingDate, type AppointmentUpdate, type BookingStatus } from "./fatih.ts";
-import { loadFaq } from "./faq.ts";
+import { kandunganPaths, kandunganReader } from "./kandungan.ts";
 import { appendRecord, DEFAULT_LOG_PATH, type ChatRecord } from "./log.ts";
 import { createInboxServer, DEFAULT_INBOX_PATH, Inbox } from "./inbox.ts";
 import { DEFAULT_OTAK_PATH, otakReader } from "./otak.ts";
@@ -355,7 +355,7 @@ export function graphSender(token: string, phoneNumberId: string, apiVersion: st
 if (import.meta.main) {
   const { values } = parseArgs({
     options: {
-      faq: { type: "string", default: "faq.md" },
+      data: { type: "string", default: "data" },
       agents: { type: "string", default: "agents" },
       log: { type: "string", default: DEFAULT_LOG_PATH },
       otak: { type: "string", default: DEFAULT_OTAK_PATH },
@@ -399,7 +399,9 @@ if (import.meta.main) {
   const client = new Anthropic();
   const model = process.env.CLAUDE_MODEL || DEFAULT_MODEL;
   const team = loadAgentTeam(values.agents);
-  const faq = loadFaq(values.faq);
+  // FAQ and reply style: staff's edited copy in the data folder when there is one, reread when it changes.
+  const readFaq = kandunganReader(kandunganPaths("faq", values.data));
+  const readGaya = kandunganReader(kandunganPaths("gaya", values.data));
   const readOtak = otakReader(values.otak);
   // Booking through the chat is open only when Fatih is set up (FATIH_URL, FATIH_TOKEN, FATIH_BRANCH_ID).
   const book = process.env.FATIH_URL && process.env.FATIH_TOKEN && process.env.FATIH_BRANCH_ID
@@ -407,7 +409,9 @@ if (import.meta.main) {
     : undefined;
   console.log(book ? "Appointment booking through Fatih: on" : "Appointment booking through Fatih: off");
   const bot = new WhatsAppBot({
-    getReply: (question, history) => answer({ client, team, faq, question, history, model, booking: book ? bookingContext() : undefined, otak: readOtak() }),
+    getReply: (question, history) => answer({
+      client, team, faq: readFaq(), gaya: readGaya(), question, history, model, booking: book ? bookingContext() : undefined, otak: readOtak(),
+    }),
     book,
     send,
     log: (record) => appendRecord(values.log, record),

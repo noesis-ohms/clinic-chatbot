@@ -16,6 +16,7 @@
       </div>
       <div class="head-actions">
         <a class="inbox-link" href="peti-masuk.html">Peti masuk WhatsApp</a>
+        <a class="latih-link" href="latih.html">Latih bot</a>
         <div class="filters" role="radiogroup" aria-label="Julat masa" id="range"></div>
       </div>
     </header>
@@ -61,59 +62,12 @@
 
       <section class="card">
         <h2>Soalan yang tiada dalam FAQ</h2>
-        <p class="subtle">Ajar bot jawapannya di bahagian Otak bot di bawah.</p>
+        <p class="subtle">Ajar bot jawapannya di menu Latih bot.</p>
         <div id="gaps"></div>
       </section>
 
-      <section class="card">
-        <h2>Mesej terkini</h2>
-        <div id="recent"></div>
-      </section>
     </div>
 
-    <section class="card" id="otak" aria-labelledby="otak-title">
-      <div class="card-head">
-        <div>
-          <h2 id="otak-title">Otak bot</h2>
-          <p class="subtle">Bot belajar daripada chat. Hanya pelajaran yang anda luluskan digunakan, terus tanpa deploy.</p>
-        </div>
-        <div class="otak-run">
-          <span class="subtle" id="otak-last"></span>
-          <button type="button" class="btn primary" id="otak-cadang">Cadang sekarang</button>
-        </div>
-      </div>
-      <p class="otak-msg" id="otak-msg" role="status" hidden></p>
-
-      <h3>Cadangan menunggu kelulusan</h3>
-      <div id="otak-cadangan"></div>
-
-      <h3>Pelajaran aktif</h3>
-      <div id="otak-lulus"></div>
-
-      <details class="otak-add">
-        <summary>Tambah pelajaran sendiri</summary>
-        <form id="otak-form">
-          <label>Jenis
-            <select name="jenis" id="otak-jenis">
-              <option value="jawapan">Jawapan soalan</option>
-              <option value="gaya">Gaya balasan</option>
-            </select>
-          </label>
-          <label id="otak-soalan-label">Soalan pesakit
-            <input name="soalan" maxlength="600" autocomplete="off">
-          </label>
-          <label><span id="otak-jawapan-text">Jawapan bot</span>
-            <textarea name="jawapan" rows="2" maxlength="600" required></textarea>
-          </label>
-          <button type="submit" class="btn primary">Simpan</button>
-        </form>
-      </details>
-
-      <details class="table-view">
-        <summary>Pelajaran yang ditolak</summary>
-        <div id="otak-tolak"></div>
-      </details>
-    </section>
     <div class="tooltip" id="tooltip" role="status" hidden></div>
   </main>
 </body>

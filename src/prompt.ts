@@ -5,9 +5,9 @@ export const FALLBACK_REPLY =
   "Maaf, saya tidak dapat membantu dengan soalan itu. Sila hubungi klinik terus. / " +
   "Sorry, I can't help with that. Please contact the clinic directly.";
 
-/** The part of every agent's system prompt that is the same for all four: shared rules, the clinic FAQ, then the approved lessons. */
-export function buildSharedPrompt(sharedRules: string, faq: string, otak = ""): string {
-  return `${sharedRules}
+/** The part of every agent's system prompt that is the same for all four: shared rules, the clinic's reply style, the FAQ, then the approved lessons. */
+export function buildSharedPrompt(sharedRules: string, faq: string, otak = "", gaya = ""): string {
+  return `${sharedRules}${gaya ? `\n\n${gaya}` : ""}
 
 <faq>
 ${faq}

@@ -101,11 +101,21 @@ and `DASHBOARD_PASSWORD` in `.env` (it refuses to start without the password).
 
 The bot learns from its chats, but only what staff approve.
 
-- **Suggest**: once a week (or with the **Cadang sekarang** button on the dashboard), Claude reads the last 7 days of chats and proposes lessons: answers to questions the FAQ doesn't cover, and reply-style rules. It never invents clinic facts: when it doesn't know the answer, the box is left empty for staff to fill.
-- **Approve**: each proposal has **Lulus** / **Tolak**, and its text can be edited first. Staff can also add lessons by hand.
+- **Suggest**: once a week (or with the **Cadang sekarang** button in Latih bot → Otak), Claude reads the last 7 days of chats and proposes lessons: answers to questions the FAQ doesn't cover, and reply-style rules. It never invents clinic facts: when it doesn't know the answer, the box is left empty for staff to fill.
+- **Approve**: in **Latih bot → Otak**, each proposal has **Lulus** / **Tolak**, and its text can be edited first. Staff can also add lessons by hand.
 - **Use**: approved lessons are saved in `data/otak.json` and the bot uses them from the next message, with no deploy. They count as newer than `faq.md`, so when the two disagree the lesson wins; move lessons that stay true into `faq.md` from time to time.
 
 Suggestions need `ANTHROPIC_API_KEY` in the dashboard's environment (Docker Compose passes it on). Without it, staff can still add lessons by hand. In a terminal: `npm run chat -- --otak data/otak.json`.
+
+## Latih bot (improve the bot from the dashboard)
+
+The dashboard's **Latih bot** page has four parts:
+
+- **Sembang**: a chat with Claude about the bot. It reads the FAQ, the reply style, the safety rules and last week's chats, answers staff in plain Malay, and proposes changes to the FAQ or the reply style. Each proposal shows the old and new text; nothing changes until staff press **Guna**. Needs `ANTHROPIC_API_KEY` in the dashboard.
+- **FAQ** and **Gaya balasan**: edit `faq.md` and `gaya.md` directly. Every save keeps the previous version (last 30, under **Versi lama**) so it can be put back.
+- **Otak**: the brain's lessons (above).
+
+Saved edits live in the data volume (`data/faq.md`, `data/gaya.md`) and the bot uses them from the next message, without a deploy. Once a file has been edited there, that copy wins over the repository's: to change it in git later, copy it out of the data volume first, or delete `data/faq.md` to go back to the repository's version. The safety rules in `agents/peraturan-bersama.md` (medical questions, emergencies, privacy) are not editable from the dashboard.
 
 ## Peti masuk (staff answer WhatsApp from the dashboard)
 
@@ -197,7 +207,8 @@ and En Razak explains how to book instead.
 
 | File | What it does |
 | --- | --- |
-| `faq.md` | The clinic's answers. The only source of facts the bot has. |
+| `faq.md` | The clinic's answers. The only source of facts the bot has. Editable on the dashboard (Latih bot). |
+| `gaya.md` | How replies sound: length, tone, form. Editable on the dashboard (Latih bot). |
 | `agents/` | The four agent prompts and the rules they share. |
 | `src/bot.ts` | Routes each question to an agent, then gets that agent's reply from Claude. |
 | `src/prompt.ts` | Puts the shared rules, agent prompt and FAQ together; the router's prompt. |

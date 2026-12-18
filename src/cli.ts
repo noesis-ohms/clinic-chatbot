@@ -5,6 +5,7 @@ import { parseArgs } from "node:util";
 import { findAgent, loadAgentTeam } from "./agents.ts";
 import { answer, DEFAULT_MODEL, type ChatTurn } from "./bot.ts";
 import { loadFaq, unfilledPlaceholders } from "./faq.ts";
+import { kandunganPaths, kandunganReader } from "./kandungan.ts";
 import { appendRecord, DEFAULT_LOG_PATH } from "./log.ts";
 import { DEFAULT_OTAK_PATH, otakReader } from "./otak.ts";
 
@@ -24,7 +25,9 @@ const { values, positionals } = parseArgs({
   allowPositionals: true,
 });
 
-const faq = loadFaq(values.faq);
+// The default FAQ and the reply style follow staff's dashboard edits (data/faq.md, data/gaya.md) when there are any.
+const faq = values.faq === "faq.md" ? kandunganReader(kandunganPaths("faq"))() : loadFaq(values.faq);
+const gaya = kandunganReader(kandunganPaths("gaya"))();
 const team = loadAgentTeam(values.agents);
 const readOtak = otakReader(values.otak);
 const missing = unfilledPlaceholders(faq).length;
@@ -42,7 +45,7 @@ async function ask(question: string): Promise<void> {
   const started = Date.now();
   const base = { ts: new Date().toISOString(), conversationId, channel: "terminal", question, model };
   try {
-    const { tempahan: _tempahan, ...result } = await answer({ client, team, faq, question, history, model, otak: readOtak() }); // no booking in the terminal
+    const { tempahan: _tempahan, ...result } = await answer({ client, team, faq, gaya, question, history, model, otak: readOtak() }); // no booking in the terminal
     history.push({ role: "user", text: question }, { role: "assistant", text: result.reply, agentId: result.agentId });
     const flags = [result.kecemasan && "kecemasan", result.perluStaf && "perlu staf", result.maklumatTiada && "tiada dalam FAQ"].filter(Boolean);
     console.log(`${findAgent(team, result.agentId).nama}: ${result.reply}${flags.length ? `\n  [${flags.join(", ")}]` : ""}\n`);

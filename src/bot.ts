@@ -79,6 +79,8 @@ export interface AnswerInput {
   booking?: BookingContext;
   /** Lessons staff approved on the dashboard (src/otak.ts), as prompt text. */
   otak?: string;
+  /** The clinic's reply style (gaya.md, editable on the dashboard). */
+  gaya?: string;
 }
 
 type CreateParams = Parameters<MessagesClient["beta"]["messages"]["create"]>[0];
@@ -119,7 +121,7 @@ const ANSWER_SCHEMA = {
   additionalProperties: false,
 };
 
-export async function answer({ client, team, faq, question, history = [], model = DEFAULT_MODEL, booking, otak = "" }: AnswerInput): Promise<BotReply> {
+export async function answer({ client, team, faq, question, history = [], model = DEFAULT_MODEL, booking, otak = "", gaya = "" }: AnswerInput): Promise<BotReply> {
   const recent = recentHistory(history);
   const messages = recent.map((turn) => ({ role: turn.role, content: turn.text }));
   const previousAgentId = recent.findLast((turn) => turn.role === "assistant")?.agentId;
@@ -138,7 +140,7 @@ export async function answer({ client, team, faq, question, history = [], model 
     max_tokens: 16000,
     output_config: { effort: "medium", format: { type: "json_schema", schema: ANSWER_SCHEMA } },
     system: [
-      { type: "text", text: buildSharedPrompt(team.sharedRules, faq, otak), cache_control: { type: "ephemeral" } },
+      { type: "text", text: buildSharedPrompt(team.sharedRules, faq, otak, gaya), cache_control: { type: "ephemeral" } },
       { type: "text", text: buildAgentPrompt(agent), cache_control: { type: "ephemeral" } },
       { type: "text", text: bookingNote(booking) },
     ],

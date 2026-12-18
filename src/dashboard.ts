@@ -6,9 +6,10 @@ import { parseArgs } from "node:util";
 import Anthropic from "@anthropic-ai/sdk";
 import { loadAgentTeam, type AgentTeam } from "./agents.ts";
 import { DEFAULT_MODEL } from "./bot.ts";
-import { loadFaq } from "./faq.ts";
+import { applyEdit, kandunganPaths, kandunganReader, readKandungan, restoreVersion, saveKandungan, versions, type Kandungan } from "./kandungan.ts";
+import { askLatih, type LatihReply } from "./latih.ts";
 import { DEFAULT_LOG_PATH, readRecords } from "./log.ts";
-import { addSuggestions, DEFAULT_OTAK_PATH, loadOtak, newItem, removeItem, saveOtak, SUGGEST_EVERY_MS, suggestLessons, updateItem, type OtakItem } from "./otak.ts";
+import { addSuggestions, buildOtakPrompt, DEFAULT_OTAK_PATH, loadOtak, newItem, removeItem, saveOtak, SUGGEST_EVERY_MS, suggestLessons, updateItem, type OtakItem } from "./otak.ts";
 import { computeStats, RANGES, type RangeKey } from "./stats.ts";
 
 const PUBLIC_DIR = new URL("../public/", import.meta.url);
@@ -19,6 +20,9 @@ const STATIC_FILES: Record<string, { file: string; type: string }> = {
   "/peti-masuk.html": { file: "peti-masuk.html", type: "text/html; charset=utf-8" },
   "/inbox.css": { file: "inbox.css", type: "text/css; charset=utf-8" },
   "/inbox.js": { file: "inbox.js", type: "text/javascript; charset=utf-8" },
+  "/latih.html": { file: "latih.html", type: "text/html; charset=utf-8" },
+  "/latih.css": { file: "latih.css", type: "text/css; charset=utf-8" },
+  "/latih.js": { file: "latih.js", type: "text/javascript; charset=utf-8" },
 };
 const SECURITY_HEADERS = {
   "Cache-Control": "no-store",
@@ -38,6 +42,11 @@ export interface DashboardOptions {
   suggest?: () => Promise<OtakItem[]>;
   /** The WhatsApp service's inbox API (src/inbox.ts). Without it the inbox page says it is off. */
   inbox?: { url: string; token: string };
+  /** Where staff's edited FAQ and reply style live (default "data"), and the repository's copies (default "."). */
+  dataDir?: string;
+  baseDir?: string;
+  /** The "Latih bot" assistant. Missing when no Claude API key is set. */
+  latih?: (turns: unknown) => Promise<LatihReply>;
 }
 
 /** Passes an inbox request on to the WhatsApp service, which holds the chats and the WhatsApp key. */
@@ -64,12 +73,12 @@ function sendJson(res: ServerResponse, code: number, body: unknown): void {
   res.end(JSON.stringify(body));
 }
 
-async function readJson(req: IncomingMessage): Promise<Record<string, unknown> | null> {
+async function readJson(req: IncomingMessage, limit = MAX_BODY): Promise<Record<string, unknown> | null> {
   let size = 0;
   const chunks: Buffer[] = [];
   for await (const chunk of req) {
     size += (chunk as Buffer).length;
-    if (size > MAX_BODY) return null;
+    if (size > limit) return null;
     chunks.push(chunk as Buffer);
   }
   try {
@@ -89,8 +98,11 @@ export async function runSuggest(otakPath: string, suggest: () => Promise<OtakIt
   return added;
 }
 
-export function createDashboardServer({ logPath, team, password, otakPath = DEFAULT_OTAK_PATH, suggest, inbox }: DashboardOptions): Server {
+export function createDashboardServer({
+  logPath, team, password, otakPath = DEFAULT_OTAK_PATH, suggest, inbox, dataDir = "data", baseDir = ".", latih,
+}: DashboardOptions): Server {
   let suggesting = false;
+  const paths = (name: Kandungan) => kandunganPaths(name, dataDir, baseDir);
   return createServer(async (req, res) => {
     if (password && !hasPassword(req.headers.authorization, password)) {
       res.writeHead(401, { ...SECURITY_HEADERS, "WWW-Authenticate": 'Basic realm="Dashboard chatbot", charset="UTF-8"' });
@@ -107,6 +119,44 @@ export function createDashboardServer({ logPath, team, password, otakPath = DEFA
       if (!body) return sendJson(res, 400, { ralat: "Data tidak sah." });
       return forwardInbox(res, inbox, `/chats/${inboxMatch[1]}/${inboxMatch[2]}`, body);
     }
+    const kandungan = /^\/api\/kandungan\/(faq|gaya)(?:\/(pulih|guna))?$/.exec(url.pathname);
+    if (kandungan) {
+      const name = kandungan[1] as Kandungan;
+      const action = kandungan[2];
+      if (req.method === "GET" && !action) {
+        return sendJson(res, 200, { ...readKandungan(paths(name)), sejarah: versions(name, paths(name)) });
+      }
+      if (req.method !== "POST") return sendJson(res, 405, { ralat: "Tidak dibenarkan." });
+      if (!fromDashboard(req)) return sendJson(res, 403, { ralat: "Ditolak." });
+      const body = await readJson(req, 400 * 1024);
+      if (!body) return sendJson(res, 400, { ralat: "Data tidak sah atau terlalu besar." });
+      let error: string | null;
+      if (action === "pulih") {
+        error = restoreVersion(name, paths(name), String(body.id ?? ""));
+      } else if (action === "guna") {
+        const result = applyEdit(readKandungan(paths(name)).teks, { cari: String(body.cari ?? ""), ganti: String(body.ganti ?? "") });
+        error = "ralat" in result ? result.ralat : saveKandungan(name, paths(name), result.teks);
+      } else {
+        error = saveKandungan(name, paths(name), typeof body.teks === "string" ? body.teks : "");
+      }
+      if (error) return sendJson(res, 400, { ralat: error });
+      return sendJson(res, 200, { ok: true });
+    }
+    if (url.pathname === "/api/latih" && req.method === "POST") {
+      if (!fromDashboard(req)) return sendJson(res, 403, { ralat: "Ditolak." });
+      if (!latih) return sendJson(res, 503, { ralat: "Kunci Claude API belum ditetapkan untuk dashboard." });
+      const body = await readJson(req, 200 * 1024);
+      if (!body) return sendJson(res, 400, { ralat: "Data tidak sah atau terlalu besar." });
+      try {
+        return sendJson(res, 200, await latih(body.mesej));
+      } catch (error) {
+        const message = error instanceof Error ? error.message : String(error);
+        if (message === "Tulis soalan dahulu.") return sendJson(res, 400, { ralat: message });
+        console.error(`Latih bot failed: ${message}`);
+        return sendJson(res, 502, { ralat: "Tidak dapat menghubungi Claude. Cuba lagi sebentar." });
+      }
+    }
+    if (url.pathname === "/api/latih" && req.method === "GET") return sendJson(res, 200, { aktif: Boolean(latih) });
     if (url.pathname === "/api/otak" && req.method === "GET") {
       const otak = loadOtak(otakPath);
       const items = [...otak.items].sort((a, b) => STATUS_ORDER[a.status] - STATUS_ORDER[b.status] || b.dibuat.localeCompare(a.dibuat));
@@ -201,7 +251,7 @@ if (import.meta.main) {
     options: {
       log: { type: "string", default: DEFAULT_LOG_PATH },
       agents: { type: "string", default: "agents" },
-      faq: { type: "string", default: "faq.md" },
+      data: { type: "string", default: "data" },
       otak: { type: "string", default: DEFAULT_OTAK_PATH },
     },
   });
@@ -215,11 +265,20 @@ if (import.meta.main) {
   // Suggestions need the Claude API key. Without it the brain still works: staff add lessons themselves.
   const client = process.env.ANTHROPIC_API_KEY ? new Anthropic() : null;
   const model = process.env.CLAUDE_MODEL || DEFAULT_MODEL;
+  const team = loadAgentTeam(values.agents);
+  const readFaq = kandunganReader(kandunganPaths("faq", values.data));
+  const readGaya = kandunganReader(kandunganPaths("gaya", values.data));
   const suggest = client
-    ? () => suggestLessons({ client, model, faq: loadFaq(values.faq), otak: loadOtak(values.otak), records: readRecords(values.log) })
+    ? () => suggestLessons({ client, model, faq: readFaq(), otak: loadOtak(values.otak), records: readRecords(values.log) })
+    : undefined;
+  const latih = client
+    ? (turns: unknown) => askLatih({
+      client, model, turns, faq: readFaq(), gaya: readGaya(), rules: team.sharedRules,
+      otak: buildOtakPrompt(loadOtak(values.otak)), records: readRecords(values.log),
+    })
     : undefined;
   const inbox = process.env.INBOX_URL && process.env.INBOX_TOKEN ? { url: process.env.INBOX_URL, token: process.env.INBOX_TOKEN } : undefined;
-  const server = createDashboardServer({ logPath: values.log, team: loadAgentTeam(values.agents), password, otakPath: values.otak, suggest, inbox });
+  const server = createDashboardServer({ logPath: values.log, team, password, otakPath: values.otak, suggest, inbox, dataDir: values.data, latih });
   if (suggest) {
     // Once a week, by itself: checked every 6 hours, so a restart doesn't skip a week.
     const weekly = () => {
