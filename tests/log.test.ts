@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
-import { appendFileSync, mkdtempSync, readFileSync, statSync } from "node:fs";
+import { appendFileSync, mkdtempSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import { appendRecord, readRecords, redactPatientText, redactReply, type ChatRecord } from "../src/log.ts";
+import { appendRecord, readRecords, recordsReader, redactPatientText, redactReply, type ChatRecord } from "../src/log.ts";
 
 const record: ChatRecord = {
   ts: "2026-12-11T02:00:00.000Z", conversationId: "c1", channel: "terminal", agentId: "kak-liza",
@@ -35,4 +35,19 @@ test("records are stored masked, readable only by the owner, and damaged lines a
 
 test("a missing log reads as empty", () => {
   assert.deepEqual(readRecords("no/such/file.jsonl"), []);
+});
+
+test("the dashboard's log reader reads only what was added, and whole lines only", () => {
+  const path = join(mkdtempSync(join(tmpdir(), "logread-")), "log.jsonl");
+  const read = recordsReader(path);
+  assert.equal(read().length, 0);
+  const line = (q: string) => JSON.stringify({ ts: "2026-12-18T01:00:00Z", agentId: "kak-liza", question: q }) + "\n";
+  appendFileSync(path, line("satu") + line("dua"));
+  assert.deepEqual(read().map((r) => r.question), ["satu", "dua"]);
+  appendFileSync(path, line("tiga").slice(0, 20)); // still being written
+  assert.equal(read().length, 2);
+  appendFileSync(path, line("tiga").slice(20));
+  assert.deepEqual(read().map((r) => r.question), ["satu", "dua", "tiga"]);
+  writeFileSync(path, line("baru")); // replaced
+  assert.deepEqual(read().map((r) => r.question), ["baru"]);
 });

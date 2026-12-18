@@ -67,11 +67,13 @@ export class Inbox {
   private chats = new Map<string, InboxChat>();
   private readonly path: string | null;
   private readonly now: () => number;
+  private saveTimer: NodeJS.Timeout | null = null;
 
   /** With no path the inbox lives in memory only (tests). */
   constructor(path: string | null, now: () => number = Date.now) {
     this.path = path;
     this.now = now;
+    if (path) process.once("exit", () => this.flush());
     if (path && existsSync(path)) {
       try {
         const saved = JSON.parse(readFileSync(path, "utf8")) as { chats?: InboxChat[] };
@@ -203,7 +205,17 @@ export class Inbox {
     return new Date(this.now()).toISOString();
   }
 
+  /** Saving rewrites the whole file, so a burst of messages and receipts is saved once, a second later. */
   private save(): void {
+    if (!this.path || this.saveTimer) return;
+    this.saveTimer = setTimeout(() => this.flush(), 1000);
+    this.saveTimer.unref();
+  }
+
+  /** Writes the inbox to disk now. Also runs when the process exits. */
+  flush(): void {
+    if (this.saveTimer) clearTimeout(this.saveTimer);
+    this.saveTimer = null;
     if (!this.path) return;
     mkdirSync(dirname(this.path), { recursive: true });
     const tmp = `${this.path}.tmp`;

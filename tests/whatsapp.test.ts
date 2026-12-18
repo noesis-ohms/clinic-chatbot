@@ -178,3 +178,21 @@ test("the patient is told by text, or by the approved template when text is refu
 
   await assert.rejects(tellPatient(update, async () => { throw new Error("outside 24h"); }));
 });
+
+test("messages sent while the bot is still answering get one reply together", async () => {
+  let release!: () => void;
+  const gate = new Promise<void>((resolve) => (release = resolve));
+  const questions: string[] = [];
+  const { bot, sent } = setup(async (q) => {
+    questions.push(q);
+    if (questions.length === 1) await gate;
+    return reply(`jawapan: ${q}`);
+  });
+  const first = bot.handle(text("m1", "Hai"));
+  await new Promise((r) => setImmediate(r));
+  const rest = [bot.handle(text("m2", "Nak tanya")), bot.handle(text("m3", "Harga scaling gigi?")), bot.handle(text("m2", "Nak tanya"))];
+  release();
+  await Promise.all([first, ...rest]);
+  assert.deepEqual(questions, ["Hai", "Nak tanya\nHarga scaling gigi?"]);
+  assert.equal(sent.length, 2);
+});

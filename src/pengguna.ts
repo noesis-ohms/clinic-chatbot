@@ -1,4 +1,4 @@
-import { createHash, createHmac, randomBytes, scryptSync, timingSafeEqual } from "node:crypto";
+import { createHash, createHmac, randomBytes, scrypt, scryptSync, timingSafeEqual } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 
@@ -115,15 +115,16 @@ export class Akaun {
     return this.users.find((u) => u.username === username);
   }
 
-  /** Returns the account when the user name and password match an active account. */
-  login(username: string, password: string): Pengguna | null {
+  /** Returns the account when the user name and password match an active account.
+   *  The hash runs off the main thread, so guessing passwords does not slow the dashboard for everyone else. */
+  async login(username: string, password: string): Promise<Pengguna | null> {
     const user = this.find(username.trim().toLowerCase());
     // Hash even when there is no such user, so the answer takes as long either way.
-    const { hash } = hashPassword(password, user?.salt ?? "0".repeat(32));
+    const hash = await new Promise<Buffer>((resolve, reject) =>
+      scrypt(password, user?.salt ?? "0".repeat(32), 32, (error, key) => (error ? reject(error) : resolve(key))));
     if (!user || !user.aktif) return null;
-    const a = Buffer.from(hash, "hex");
-    const b = Buffer.from(user.hash, "hex");
-    return a.length === b.length && timingSafeEqual(a, b) ? user : null;
+    const stored = Buffer.from(user.hash, "hex");
+    return hash.length === stored.length && timingSafeEqual(hash, stored) ? user : null;
   }
 
   /** Adds an account. The very first one is the owner. */

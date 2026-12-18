@@ -8,7 +8,7 @@ import { loadAgentTeam, type AgentTeam } from "./agents.ts";
 import { DEFAULT_MODEL } from "./bot.ts";
 import { applyEdit, kandunganPaths, kandunganReader, readKandungan, restoreVersion, saveKandungan, versions, type Kandungan } from "./kandungan.ts";
 import { askLatih, type LatihReply } from "./latih.ts";
-import { DEFAULT_LOG_PATH, readRecords } from "./log.ts";
+import { DEFAULT_LOG_PATH, readRecords, recordsReader } from "./log.ts";
 import { addSuggestions, buildOtakPrompt, DEFAULT_OTAK_PATH, loadOtak, newItem, removeItem, saveOtak, SUGGEST_EVERY_MS, suggestLessons, updateItem, type OtakItem } from "./otak.ts";
 import { DEFAULT_KES_PATH, KesStore } from "./kes.ts";
 import {
@@ -129,6 +129,18 @@ export function createDashboardServer({
   const key = secret ?? (password && usersPath ? sessionSecret(`${dataDir}/.rahsia-sesi`) : Buffer.alloc(32));
   const limiter = new LoginLimiter();
   const kes = new KesStore(kesPath);
+  const readLog = recordsReader(logPath);
+  // Many staff open the dashboard at once: the same numbers are worked out once per new message, per minute.
+  const statsCache = new Map<RangeKey, { key: string; stats: ReturnType<typeof computeStats> }>();
+  const statsFor = (range: RangeKey) => {
+    const records = readLog();
+    const key = `${records.length}:${Math.floor(Date.now() / 60_000)}`;
+    const hit = statsCache.get(range);
+    if (hit?.key === key) return hit.stats;
+    const stats = computeStats(records, team.agents, range);
+    statsCache.set(range, { key, stats });
+    return stats;
+  };
   /** Without a password (local use) everyone is a master admin and nobody signs in. */
   const LOCAL: Pengguna = { username: "tempatan", nama: "Tempatan", peranan: "masteradmin", hash: "", salt: "", versi: 0, aktif: true, dibuat: "" };
 
@@ -161,11 +173,10 @@ export function createDashboardServer({
         limiter.ok(ip);
         return signIn(akaun.find(String(body.username).trim().toLowerCase())!, 201, { ok: true });
       }
-      const user = akaun.login(String(body.username ?? ""), String(body.password ?? ""));
-      if (!user) {
-        limiter.fail(ip);
-        return sendJson(res, 401, { ralat: "Nama pengguna atau kata laluan salah." });
-      }
+      // Counted before checking, so guesses sent all at once are limited too.
+      limiter.fail(ip);
+      const user = await akaun.login(String(body.username ?? ""), String(body.password ?? ""));
+      if (!user) return sendJson(res, 401, { ralat: "Nama pengguna atau kata laluan salah." });
       limiter.ok(ip);
       return signIn(user, 200, { ok: true });
     }
@@ -234,7 +245,7 @@ export function createDashboardServer({
       if (!fromDashboard(req)) return sendJson(res, 403, { ralat: "Ditolak." });
       const body = await readJson(req);
       if (!body) return sendJson(res, 400, { ralat: "Data tidak sah." });
-      if (body.password !== undefined && !akaun.login(user.username, String(body.passwordLama ?? ""))) {
+      if (body.password !== undefined && !(await akaun.login(user.username, String(body.passwordLama ?? "")))) {
         return sendJson(res, 400, { ralat: "Kata laluan semasa salah." });
       }
       const error = akaun.update(user.username, { nama: body.nama, password: body.password });
@@ -374,7 +385,7 @@ export function createDashboardServer({
     if (url.pathname === "/api/stats") {
       const param = url.searchParams.get("range") ?? "7d";
       const range: RangeKey = param in RANGES ? (param as RangeKey) : "7d";
-      const stats = computeStats(readRecords(logPath), team.agents, range);
+      const stats = statsFor(range);
       const flagged = stats.flagged.map((row) => ({ ...row, status: kes.get(row.conversationId) }));
       res.writeHead(200, { ...SECURITY_HEADERS, "Content-Type": "application/json; charset=utf-8" });
       res.end(JSON.stringify({ ...stats, flagged }));

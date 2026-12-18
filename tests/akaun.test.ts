@@ -254,14 +254,14 @@ test("a staff reply from the inbox carries the staff member's name", async () =>
   }
 });
 
-test("passwords are hashed, sessions are signed, and sign-in failures are limited", () => {
+test("passwords are hashed, sessions are signed, and sign-in failures are limited", async () => {
   const akaun = new Akaun(null);
   assert.equal(akaun.add({ username: "AB", nama: "x", peranan: "staff", password: "kuat12345" }) !== null, true);
   assert.equal(akaun.add({ username: "ali", nama: "Ali", peranan: "staff", password: "pendek" }) !== null, true);
   assert.equal(akaun.add({ username: "ali", nama: "Ali", peranan: "boss", password: "kuat12345" }) !== null, true);
   assert.equal(akaun.add({ username: "ali", nama: "Ali", peranan: "staff", password: "kuat12345" }), null);
-  assert.equal(akaun.login("ali", "kuat12345")?.username, "ali");
-  assert.equal(akaun.login("ali", "salah"), null);
+  assert.equal((await akaun.login("ali", "kuat12345"))?.username, "ali");
+  assert.equal(await akaun.login("ali", "salah"), null);
 
   const secret = Buffer.alloc(32, 1);
   const value = makeSession(secret, akaun.find("ali")!);
@@ -282,6 +282,18 @@ test("the accounts file keeps no plain passwords", async () => {
     await post(base, "/api/masuk/mula", { nama: "Admin", username: "admin", password: "kuat12345", kataLaluanLama: "rahsia-lama" });
     const file = readFileSync(join(dir, "pengguna.json"), "utf8");
     assert.equal(file.includes("kuat12345"), false);
+  } finally {
+    await close();
+  }
+});
+
+test("password guesses sent all at once are still limited", async () => {
+  const { base, close } = await start();
+  try {
+    await post(base, "/api/masuk/mula", { nama: "Admin", username: "admin", password: "kuat12345", kataLaluanLama: "rahsia-lama" });
+    const codes = await Promise.all(Array.from({ length: 30 }, (_, i) => post(base, "/api/masuk", { username: "admin", password: `salah${i}xx` }).then((r) => r.status)));
+    assert.equal(codes.filter((c) => c === 401).length, 10);
+    assert.equal(codes.filter((c) => c === 429).length, 20);
   } finally {
     await close();
   }

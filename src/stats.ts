@@ -11,7 +11,6 @@ const PRICE_PER_MTOK: Record<string, Prices> = {
 };
 /** Records without a model were written when the bot always used Claude Opus 5.5; an unknown model is priced the same, to err high. */
 const FALLBACK_PRICES = PRICE_PER_MTOK["claude-opus-5-5"]!;
-const TIME_ZONE = "Asia/Kuala_Lumpur";
 const LIST_LIMIT = 25;
 
 export type RangeKey = "today" | "7d" | "30d" | "all";
@@ -41,9 +40,10 @@ export interface Stats {
   recent: Pick<ChatRecord, "ts" | "conversationId" | "agentId" | "question" | "reply" | "error">[];
 }
 
-/** The calendar date of a timestamp in Malaysia, as YYYY-MM-DD. */
+/** The calendar date of a timestamp in Malaysia, as YYYY-MM-DD. Malaysia is UTC+8 all year (no daylight saving),
+ *  so plain arithmetic is exact, and far cheaper than a date formatter per record on a big log. */
 export function malaysiaDate(ts: string | Date): string {
-  return new Intl.DateTimeFormat("en-CA", { timeZone: TIME_ZONE, year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date(ts));
+  return new Date(new Date(ts).getTime() + 8 * 60 * 60 * 1000).toISOString().slice(0, 10);
 }
 
 function addDays(date: string, days: number): string {
@@ -63,7 +63,7 @@ export function costUsd(usage: ChatRecord["usage"], model?: string): number {
   );
 }
 
-export function computeStats(records: ChatRecord[], agents: Agent[], range: RangeKey, now = new Date()): Stats {
+export function computeStats(records: readonly ChatRecord[], agents: Agent[], range: RangeKey, now = new Date()): Stats {
   const today = malaysiaDate(now);
   const days = range === "today" ? 1 : range === "7d" ? 7 : range === "30d" ? 30 : null;
   const firstDay = days ? addDays(today, -(days - 1)) : null;

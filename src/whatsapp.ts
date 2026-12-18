@@ -105,6 +105,8 @@ interface Chat {
   limitNoticeSent: boolean;
   /** Messages from one number are answered one at a time, in order. */
   queue: Promise<void>;
+  /** Messages that came while the bot was still answering: answered together, as one. */
+  pending: IncomingWhatsApp[];
   /** The open staff case in this conversation: staff are e-mailed once when it opens, once when details come. */
   kes?: { sebab: SebabStaf | null; kecemasan: boolean; susulan?: Susulan };
 }
@@ -127,6 +129,15 @@ export interface WhatsAppBotOptions {
   now?: () => number;
 }
 
+/** Several messages from one person as one question: their texts, one per line. The newest message's id stands for them. */
+function combine(messages: IncomingWhatsApp[]): IncomingWhatsApp {
+  const last = messages.at(-1)!;
+  if (messages.length === 1) return last;
+  const texts = messages.flatMap((m) => (m.type === "text" && m.text?.trim() ? [m.text.trim()] : []));
+  const name = messages.find((m) => m.name)?.name;
+  return texts.length ? { ...last, type: "text", text: texts.join("\n"), ...(name ? { name } : {}) } : last;
+}
+
 /** Answers patients' WhatsApp messages: keeps each chat's recent history, limits how fast one number can send. */
 export class WhatsAppBot {
   private readonly chats = new Map<string, Chat>();
@@ -146,9 +157,14 @@ export class WhatsAppBot {
     if (this.seen.size > 5000) this.seen.delete(this.seen.values().next().value!);
 
     const chat = this.chatFor(message.from);
-    chat.queue = chat.queue.then(() => this.process(chat, message)).catch((error) => {
-      console.error(`WhatsApp message ${message.id} failed: ${error instanceof Error ? error.message : error}`);
-    });
+    chat.pending.push(message);
+    // People often send several short messages in a row. Those that arrive while the bot is still answering
+    // get one reply together, instead of one slow reply each.
+    if (chat.pending.length === 1) {
+      chat.queue = chat.queue.then(() => this.process(chat, combine(chat.pending.splice(0)))).catch((error) => {
+        console.error(`WhatsApp message ${message.id} failed: ${error instanceof Error ? error.message : error}`);
+      });
+    }
     return chat.queue;
   }
 
@@ -189,7 +205,7 @@ export class WhatsAppBot {
     if (!chat) {
       chat = {
         conversationId: `wa-${this.options.pseudonym(`${from}:${now}`)}`,
-        lastSeen: now, history: [], recent: [], limitNoticeSent: false, queue: Promise.resolve(),
+        lastSeen: now, history: [], recent: [], limitNoticeSent: false, queue: Promise.resolve(), pending: [],
       };
       this.chats.set(from, chat);
     }
@@ -431,6 +447,8 @@ if (import.meta.main) {
   const sendRaw = graphSender(env("WHATSAPP_TOKEN"), env("WHATSAPP_PHONE_NUMBER_ID"), apiVersion);
   // Everything the bot sends also goes into the inbox, so staff see the whole chat on the dashboard.
   const inbox = new Inbox(values.inbox);
+  // Docker stops the bot with SIGTERM: exit normally so the inbox's last changes are written.
+  for (const signal of ["SIGTERM", "SIGINT"] as const) process.once(signal, () => process.exit(0));
   const send = async (to: string, text: string): Promise<void> => {
     try {
       inbox.outgoing(to, text, "bot", await sendRaw(to, text));

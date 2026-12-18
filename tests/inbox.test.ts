@@ -39,6 +39,7 @@ test("the inbox keeps the whole chat, skips repeats and survives a restart", () 
   assert.equal(chat.nama, "Aminah");
   assert.deepEqual(chat.mesej.map((m) => [m.dari, m.teks]), [["pesakit", "Boleh walk-in?"], ["pesakit", "[Gambar]"], ["bot", "Boleh je."]]);
   assert.equal(chat.belumBaca, 2);
+  inbox.flush();
   assert.equal(statSync(path).mode & 0o777, 0o600);
 
   const again = new Inbox(path, c.now);
