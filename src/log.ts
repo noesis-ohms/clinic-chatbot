@@ -22,6 +22,8 @@ export interface ChatRecord {
   /** The Claude model used; missing on records written before the model could change (those used Claude Opus 5.5). */
   model?: string;
   usage: TokenUsage;
+  /** What the clinic system did with an appointment request sent from this message (requested, error, ...). */
+  tempahan?: string;
   /** Set when the Claude API call failed and no reply was sent. */
   error?: string;
 }

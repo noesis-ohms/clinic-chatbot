@@ -39,7 +39,7 @@ async function ask(question: string): Promise<void> {
   const started = Date.now();
   const base = { ts: new Date().toISOString(), conversationId, channel: "terminal", question, model };
   try {
-    const result = await answer({ client, team, faq, question, history, model });
+    const { tempahan: _tempahan, ...result } = await answer({ client, team, faq, question, history, model }); // no booking in the terminal
     history.push({ role: "user", text: question }, { role: "assistant", text: result.reply, agentId: result.agentId });
     const flags = [result.kecemasan && "kecemasan", result.perluStaf && "perlu staf", result.maklumatTiada && "tiada dalam FAQ"].filter(Boolean);
     console.log(`${findAgent(team, result.agentId).nama}: ${result.reply}${flags.length ? `\n  [${flags.join(", ")}]` : ""}\n`);

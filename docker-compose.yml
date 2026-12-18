@@ -34,6 +34,9 @@ services:
       WHATSAPP_PHONE_NUMBER_ID: ${WHATSAPP_PHONE_NUMBER_ID:-}
       WHATSAPP_APP_SECRET: ${WHATSAPP_APP_SECRET:-}
       WHATSAPP_VERIFY_TOKEN: ${WHATSAPP_VERIFY_TOKEN:-}
+      FATIH_URL: ${FATIH_URL:-}
+      FATIH_TOKEN: ${FATIH_TOKEN:-}
+      FATIH_BRANCH_ID: ${FATIH_BRANCH_ID:-}
     volumes:
       - chatdata:/app/data
     labels:

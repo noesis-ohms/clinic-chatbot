@@ -142,3 +142,30 @@ test("a reply served by a fallback model is marked", async () => {
   const result = await answer({ client, team, faq: FAQ, question: "x" });
   assert.equal(result.fallbackUsed, true);
 });
+
+const booking = { today: "Jumaat, 18 Disember 2026 (2026-12-18)" };
+const tempahan = { tarikh: "2026-12-21", masa: "petang", nama: "Ali", sebab: null, doktor: "Dr Farihah" };
+
+test("En Razak's confirmed booking is returned only when booking is open", async () => {
+  const open = fakeClient(route("en-razak"), json({ balasan: "Baik.", maklumat_tiada: false, perlu_staf: false, tempahan }));
+  const result = await answer({ client: open.client, team, faq: FAQ, question: "ya", booking });
+  assert.deepEqual(result.tempahan, tempahan);
+  // Today's date comes after the two cached blocks, so the cache still holds.
+  const system = open.requests[1]!.system as { text: string; cache_control?: unknown }[];
+  assert.equal(system.length, 3);
+  assert.match(system[2]!.text, /2026-12-18.*dibuka/);
+  assert.equal(system[2]!.cache_control, undefined);
+
+  const closed = fakeClient(route("en-razak"), json({ balasan: "Baik.", maklumat_tiada: false, perlu_staf: false, tempahan }));
+  const noBooking = await answer({ client: closed.client, team, faq: FAQ, question: "ya" });
+  assert.equal(noBooking.tempahan, null);
+  assert.match((closed.requests[1]!.system as { text: string }[])[2]!.text, /ditutup/);
+});
+
+test("a booking from another agent, or with a bad date, is ignored", async () => {
+  const other = fakeClient(route("kak-liza"), json({ balasan: "Baik.", maklumat_tiada: false, perlu_staf: false, tempahan }));
+  assert.equal((await answer({ client: other.client, team, faq: FAQ, question: "ya", booking })).tempahan, null);
+
+  const bad = fakeClient(route("en-razak"), json({ balasan: "Baik.", maklumat_tiada: false, perlu_staf: false, tempahan: { ...tempahan, tarikh: "Isnin" } }));
+  assert.equal((await answer({ client: bad.client, team, faq: FAQ, question: "ya", booking })).tempahan, null);
+});

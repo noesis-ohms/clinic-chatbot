@@ -3,7 +3,8 @@ import { createHmac, timingSafeEqual } from "node:crypto";
 import { createServer, type IncomingMessage, type Server } from "node:http";
 import { parseArgs } from "node:util";
 import { loadAgentTeam } from "./agents.ts";
-import { answer, DEFAULT_MODEL, type BotReply, type ChatTurn } from "./bot.ts";
+import { answer, DEFAULT_MODEL, type BotReply, type ChatTurn, type Tempahan } from "./bot.ts";
+import { bookingContext, bookingReply, fatihBooker, validBookingDate, type BookingStatus } from "./fatih.ts";
 import { loadFaq } from "./faq.ts";
 import { appendRecord, DEFAULT_LOG_PATH, type ChatRecord } from "./log.ts";
 import { FALLBACK_REPLY } from "./prompt.ts";
@@ -88,6 +89,8 @@ export interface WhatsAppBotOptions {
   log: (record: ChatRecord) => void;
   /** Turns a phone number into a stable id for the log that does not reveal the number. */
   pseudonym: (from: string) => string;
+  /** Sends a confirmed appointment request to the clinic (Fatih). Without it, requests are not sent. */
+  book?: (from: string, messageId: string, tempahan: Tempahan) => Promise<BookingStatus>;
   now?: () => number;
 }
 
@@ -155,11 +158,17 @@ export class WhatsAppBot {
 
     const base = { ts: new Date(now).toISOString(), conversationId: chat.conversationId, channel: "whatsapp", question };
     try {
-      const result = await getReply(question, chat.history);
+      const { tempahan, ...result } = await getReply(question, chat.history);
+      let status: BookingStatus | undefined;
+      if (tempahan && this.options.book) {
+        status = validBookingDate(tempahan.tarikh, new Date(now)) ? await this.options.book(message.from, message.id, tempahan) : "invalid";
+        result.reply = bookingReply(status, tempahan);
+        if (status === "error") result.perluStaf = true;
+      }
       await send(message.from, result.reply.slice(0, MAX_TEXT));
       chat.history.push({ role: "user", text: question }, { role: "assistant", text: result.reply, agentId: result.agentId });
       chat.history.splice(0, Math.max(0, chat.history.length - MAX_HISTORY));
-      log({ ...base, ...result, latencyMs: this.now() - now });
+      log({ ...base, ...result, ...(status ? { tempahan: status } : {}), latencyMs: this.now() - now });
     } catch (error) {
       const reason = error instanceof Error ? error.message : String(error);
       log({
@@ -264,8 +273,14 @@ if (import.meta.main) {
   const model = process.env.CLAUDE_MODEL || DEFAULT_MODEL;
   const team = loadAgentTeam(values.agents);
   const faq = loadFaq(values.faq);
+  // Booking through the chat is open only when Fatih is set up (FATIH_URL, FATIH_TOKEN, FATIH_BRANCH_ID).
+  const book = process.env.FATIH_URL && process.env.FATIH_TOKEN && process.env.FATIH_BRANCH_ID
+    ? fatihBooker({ baseUrl: process.env.FATIH_URL, token: process.env.FATIH_TOKEN, branchId: Number(process.env.FATIH_BRANCH_ID) })
+    : undefined;
+  console.log(book ? "Appointment booking through Fatih: on" : "Appointment booking through Fatih: off");
   const bot = new WhatsAppBot({
-    getReply: (question, history) => answer({ client, team, faq, question, history, model }),
+    getReply: (question, history) => answer({ client, team, faq, question, history, model, booking: book ? bookingContext() : undefined }),
+    book,
     send,
     log: (record) => appendRecord(values.log, record),
     pseudonym: (from) => createHmac("sha256", appSecret).update(from).digest("hex").slice(0, 12),

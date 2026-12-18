@@ -31,6 +31,22 @@ export interface TokenUsage {
   cacheWrite: number;
 }
 
+/** An appointment request the patient confirmed in the chat. Only En Razak fills it, and only when booking is open. */
+export interface Tempahan {
+  /** YYYY-MM-DD */
+  tarikh: string;
+  masa: "pagi" | "petang" | "malam" | null;
+  nama: string | null;
+  sebab: string | null;
+  doktor: string | null;
+}
+
+/** Booking through the chat: open on channels that can send it to the clinic (WhatsApp), with today's date. */
+export interface BookingContext {
+  /** Today in the clinic's time zone, e.g. "Jumaat, 18 Disember 2026 (2026-12-18)". */
+  today: string;
+}
+
 export interface BotReply {
   reply: string;
   agentId: string;
@@ -47,6 +63,8 @@ export interface BotReply {
   /** The model the requests were sent to, for pricing. */
   model: string;
   usage: TokenUsage;
+  /** A confirmed appointment request to send to the clinic; null when there is none. */
+  tempahan?: Tempahan | null;
 }
 
 export interface AnswerInput {
@@ -57,6 +75,8 @@ export interface AnswerInput {
   history?: ChatTurn[];
   /** Defaults to DEFAULT_MODEL. */
   model?: string;
+  /** Set where the channel can send a booking to the clinic. Without it, booking through the chat is closed. */
+  booking?: BookingContext;
 }
 
 type CreateParams = Parameters<MessagesClient["beta"]["messages"]["create"]>[0];
@@ -75,12 +95,29 @@ const ANSWER_SCHEMA = {
     balasan: { type: "string" },
     maklumat_tiada: { type: "boolean" },
     perlu_staf: { type: "boolean" },
+    tempahan: {
+      anyOf: [
+        { type: "null" },
+        {
+          type: "object",
+          properties: {
+            tarikh: { type: "string" },
+            masa: { anyOf: [{ type: "string", enum: ["pagi", "petang", "malam"] }, { type: "null" }] },
+            nama: { anyOf: [{ type: "string" }, { type: "null" }] },
+            sebab: { anyOf: [{ type: "string" }, { type: "null" }] },
+            doktor: { anyOf: [{ type: "string" }, { type: "null" }] },
+          },
+          required: ["tarikh", "masa", "nama", "sebab", "doktor"],
+          additionalProperties: false,
+        },
+      ],
+    },
   },
-  required: ["balasan", "maklumat_tiada", "perlu_staf"],
+  required: ["balasan", "maklumat_tiada", "perlu_staf", "tempahan"],
   additionalProperties: false,
 };
 
-export async function answer({ client, team, faq, question, history = [], model = DEFAULT_MODEL }: AnswerInput): Promise<BotReply> {
+export async function answer({ client, team, faq, question, history = [], model = DEFAULT_MODEL, booking }: AnswerInput): Promise<BotReply> {
   const recent = recentHistory(history);
   const messages = recent.map((turn) => ({ role: turn.role, content: turn.text }));
   const previousAgentId = recent.findLast((turn) => turn.role === "assistant")?.agentId;
@@ -101,6 +138,7 @@ export async function answer({ client, team, faq, question, history = [], model 
     system: [
       { type: "text", text: buildSharedPrompt(team.sharedRules, faq), cache_control: { type: "ephemeral" } },
       { type: "text", text: buildAgentPrompt(agent), cache_control: { type: "ephemeral" } },
+      { type: "text", text: bookingNote(booking) },
     ],
     messages: [...messages, { role: "user", content: question }, ...handover],
   });
@@ -115,6 +153,7 @@ export async function answer({ client, team, faq, question, history = [], model 
   }
   return {
     reply,
+    tempahan: booking && agent.id === BOOKING_AGENT_ID ? readTempahan(parsed?.tempahan) : null,
     agentId: agent.id,
     kecemasan: route.kecemasan,
     maklumatTiada: parsed?.maklumat_tiada === true,
@@ -124,6 +163,26 @@ export async function answer({ client, team, faq, question, history = [], model 
     model,
     usage,
   };
+}
+
+/** The only agent who may send an appointment request. */
+const BOOKING_AGENT_ID = "en-razak";
+
+/** The part of the system prompt that changes every day, after the cached parts. */
+function bookingNote(booking: BookingContext | undefined): string {
+  return booking
+    ? `Tarikh hari ini: ${booking.today}. Tempahan temujanji melalui chat ini: dibuka.`
+    : "Tempahan temujanji melalui chat ini: ditutup. Medan tempahan mesti null.";
+}
+
+/** A usable appointment request from the model's answer, or null. */
+function readTempahan(value: unknown): Tempahan | null {
+  if (!value || typeof value !== "object") return null;
+  const t = value as Record<string, unknown>;
+  if (typeof t.tarikh !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(t.tarikh)) return null;
+  const text = (v: unknown) => (typeof v === "string" && v.trim() ? v.trim().slice(0, 120) : null);
+  const masa = t.masa === "pagi" || t.masa === "petang" || t.masa === "malam" ? t.masa : null;
+  return { tarikh: t.tarikh, masa, nama: text(t.nama), sebab: text(t.sebab), doktor: text(t.doktor) };
 }
 
 interface Route {

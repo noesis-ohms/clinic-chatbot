@@ -150,6 +150,23 @@ messages an hour. The log stores a pseudonym, never the phone number, and masks
 IC numbers, e-mails and phone numbers in what patients write. Only text is read:
 other messages get a short note asking the patient to type.
 
+## Appointments through Fatih
+
+On WhatsApp, En Razak can send an appointment request to the clinic system
+Fatih (fatihclinic.app). He asks for the day, morning, afternoon or evening,
+the patient's name and, optionally, the reason and doctor, then repeats them
+back. Only after the patient answers "ya" does the bot send the request.
+
+Fatih finds the patient by their WhatsApp number, saves the request for staff
+to confirm and emails the branch's staff and the doctor in charge. A number
+Fatih does not know is not booked: staff get an email to call them back. The
+bot never says an appointment is confirmed.
+
+Turn it on with `bash deploy/setup-fatih.sh` on the VPS. It makes a secret
+token and shows it once: put that value in Fatih as `CHATBOT_API_TOKEN`.
+Without `FATIH_URL`, `FATIH_TOKEN` and `FATIH_BRANCH_ID`, booking stays off
+and En Razak explains how to book instead.
+
 ## How it works
 
 | File | What it does |

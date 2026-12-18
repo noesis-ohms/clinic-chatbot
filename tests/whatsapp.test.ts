@@ -115,3 +115,31 @@ test("the webhook verifies its URL and only accepts signed posts", async () => {
     server.close();
   }
 });
+
+test("a confirmed booking goes to Fatih and the patient gets the clinic's answer", async () => {
+  const booked: [string, string, string][] = [];
+  const tempahan = { tarikh: "2099-01-05", masa: "pagi" as const, nama: "Ali", sebab: "Demam", doktor: null };
+  const sent: [string, string][] = [];
+  const logged: ChatRecord[] = [];
+  let next: BotReply["tempahan"] = tempahan;
+  const bot = new WhatsAppBot({
+    getReply: async () => ({ ...reply("Baik."), agentId: "en-razak", tempahan: next }),
+    send: async (to, body) => { sent.push([to, body]); },
+    log: (record) => logged.push(record),
+    pseudonym: (from) => `p(${from})`,
+    book: async (from, id, t) => { booked.push([from, id, t.tarikh]); return "requested"; },
+    now: () => Date.parse("2098-12-30T02:00:00Z"),
+  });
+
+  await bot.handle(text("m1", "ya"));
+  assert.deepEqual(booked, [["60123456789", "m1", "2099-01-05"]]);
+  assert.match(sent[0]![1], /dihantar kepada staf.*belum disahkan/);
+  assert.equal(logged[0]!.tempahan, "requested");
+  assert.equal(JSON.stringify(logged[0]).includes("Demam"), false); // the request's details are not logged
+
+  next = { ...tempahan, tarikh: "2098-12-30" }; // today: not sent
+  await bot.handle(text("m2", "ya"));
+  assert.equal(booked.length, 1);
+  assert.match(sent[1]![1], /dari esok/);
+  assert.equal(logged[1]!.tempahan, "invalid");
+});
