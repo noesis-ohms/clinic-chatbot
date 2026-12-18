@@ -1,10 +1,13 @@
-import { createHmac, randomBytes, scryptSync, timingSafeEqual } from "node:crypto";
+import { createHash, createHmac, randomBytes, scryptSync, timingSafeEqual } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 
 // Dashboard accounts. Each person signs in with their own user name and password.
 // Roles: masteradmin (everything, including accounts), manager (everything but accounts),
 // staff (dashboard, Peti masuk and the staff action list; not Latih bot).
+// The owner (pemilik) is the first account. There may be several master admins, but only the owner
+// can make or change a master admin, and nobody else can change the owner's account.
+// New people join through an invite link: a master admin picks the role, the person fills in the rest.
 // Passwords are kept as scrypt hashes. A signed cookie holds the session; it stops working when the
 // account is turned off or its password changes.
 
@@ -24,9 +27,33 @@ export interface Pengguna {
   versi: number;
   aktif: boolean;
   dibuat: string;
+  /** The software's owner: the first account. */
+  pemilik?: boolean;
+  /** Who invited them. */
+  dijemputOleh?: string;
 }
 
 export type PenggunaAwam = Omit<Pengguna, "hash" | "salt" | "versi">;
+
+export const JEMPUTAN_MS = 7 * 24 * 60 * 60 * 1000;
+const MAX_JEMPUTAN = 50;
+
+/** An invite link. Only a hash of its token is kept, so the link can be shown once only. */
+export interface Jemputan {
+  id: string;
+  hash: string;
+  peranan: Peranan;
+  nota: string;
+  oleh: string;
+  dibuat: string;
+  tamat: string;
+}
+
+export type JemputanAwam = Omit<Jemputan, "hash">;
+
+function tokenHash(token: string): string {
+  return createHash("sha256").update(token).digest("hex");
+}
 
 export function awam({ hash: _h, salt: _s, versi: _v, ...rest }: Pengguna): PenggunaAwam {
   return rest;
@@ -52,15 +79,26 @@ export function checkPassword(password: string): string | null {
 
 export class Akaun {
   private users: Pengguna[] = [];
+  private invites: Jemputan[] = [];
   private readonly path: string | null;
 
   constructor(path: string | null) {
     this.path = path;
     if (path && existsSync(path)) {
       try {
-        this.users = (JSON.parse(readFileSync(path, "utf8")) as { pengguna?: Pengguna[] }).pengguna ?? [];
+        const data = JSON.parse(readFileSync(path, "utf8")) as { pengguna?: Pengguna[]; jemputan?: Jemputan[] };
+        this.users = data.pengguna ?? [];
+        this.invites = data.jemputan ?? [];
       } catch (error) {
         throw new Error(`Accounts file unreadable (${path}): ${error instanceof Error ? error.message : error}`);
+      }
+    }
+    // Accounts made before owners existed: the first master admin is the owner.
+    if (this.users.length && !this.users.some((u) => u.pemilik)) {
+      const first = this.users.filter((u) => u.peranan === "masteradmin").sort((a, b) => a.dibuat.localeCompare(b.dibuat))[0];
+      if (first) {
+        first.pemilik = true;
+        this.save();
       }
     }
   }
@@ -88,7 +126,8 @@ export class Akaun {
     return a.length === b.length && timingSafeEqual(a, b) ? user : null;
   }
 
-  add(input: { username: unknown; nama: unknown; peranan: unknown; password: unknown }): string | null {
+  /** Adds an account. The very first one is the owner. */
+  add(input: { username: unknown; nama: unknown; peranan: unknown; password: unknown }, dijemputOleh?: string): string | null {
     const username = String(input.username ?? "").trim().toLowerCase();
     const nama = String(input.nama ?? "").trim().replace(/\s+/g, " ");
     const password = String(input.password ?? "");
@@ -100,15 +139,22 @@ export class Akaun {
     if (weak) return weak;
     this.users.push({
       username, nama, peranan: input.peranan as Peranan, ...hashPassword(password), versi: 1, aktif: true, dibuat: new Date().toISOString(),
+      ...(this.users.length === 0 ? { pemilik: true } : {}), ...(dijemputOleh ? { dijemputOleh } : {}),
     });
     this.save();
     return null;
   }
 
-  /** Changes another account (masteradmin) or one's own name and password. */
-  update(username: string, change: { nama?: unknown; peranan?: unknown; aktif?: unknown; password?: unknown }): string | null {
+  /** Changes an account. With `oleh` (a master admin changing someone), the owner rules apply. */
+  update(username: string, change: { nama?: unknown; peranan?: unknown; aktif?: unknown; password?: unknown }, oleh?: Pengguna): string | null {
     const user = this.find(username);
     if (!user) return "Akaun tiada.";
+    if (oleh) {
+      if (user.pemilik) return "Akaun pemilik hanya boleh diubah oleh pemilik sendiri, di Profil.";
+      if (!oleh.pemilik && (user.peranan === "masteradmin" || change.peranan === "masteradmin")) {
+        return "Hanya pemilik boleh tambah atau ubah master admin.";
+      }
+    }
     const next = { ...user };
     if (change.nama !== undefined) {
       const nama = String(change.nama).trim().replace(/\s+/g, " ");
@@ -125,22 +171,79 @@ export class Akaun {
       if (weak) return weak;
       Object.assign(next, hashPassword(String(change.password)));
     }
-    // There must always be one active masteradmin, or nobody could manage accounts.
-    const admins = this.users.filter((u) => u.username !== username && u.aktif && u.peranan === "masteradmin").length;
-    if (!admins && (!next.aktif || next.peranan !== "masteradmin") && user.aktif && user.peranan === "masteradmin") {
-      return "Mesti ada sekurang-kurangnya seorang master admin yang aktif.";
-    }
+    // The owner always stays an active master admin, so someone can always manage accounts.
+    if (user.pemilik && (!next.aktif || next.peranan !== "masteradmin")) return "Pemilik sentiasa master admin yang aktif.";
     if (change.password !== undefined || next.aktif !== user.aktif || next.peranan !== user.peranan) next.versi = user.versi + 1;
     Object.assign(user, next);
     this.save();
     return null;
   }
 
+  // ---------- Invite links ----------
+
+  /** Pending invites, newest first. Expired ones are dropped. */
+  jemputan(now = Date.now()): JemputanAwam[] {
+    this.prune(now);
+    return this.invites.map(({ hash: _h, ...rest }) => rest).reverse();
+  }
+
+  /** Makes an invite for a role. Returns the token, which goes in the link and is not kept. */
+  jemput(peranan: unknown, nota: unknown, oleh: Pengguna, now = Date.now()): { token: string; jemputan: JemputanAwam } | string {
+    if (!(PERANAN as readonly unknown[]).includes(peranan)) return "Pilih peranan.";
+    if (peranan === "masteradmin" && !oleh.pemilik) return "Hanya pemilik boleh jemput master admin.";
+    this.prune(now);
+    if (this.invites.length >= MAX_JEMPUTAN) return "Terlalu banyak jemputan belum digunakan. Batalkan yang lama dahulu.";
+    const token = randomBytes(24).toString("base64url");
+    const invite: Jemputan = {
+      id: randomBytes(6).toString("hex"), hash: tokenHash(token), peranan: peranan as Peranan,
+      nota: String(nota ?? "").trim().replace(/\s+/g, " ").slice(0, 80), oleh: oleh.nama,
+      dibuat: new Date(now).toISOString(), tamat: new Date(now + JEMPUTAN_MS).toISOString(),
+    };
+    this.invites.push(invite);
+    this.save();
+    const { hash: _h, ...awamInvite } = invite;
+    return { token, jemputan: awamInvite };
+  }
+
+  /** The invite behind a link, while it is still valid. */
+  semakJemputan(token: string, now = Date.now()): JemputanAwam | null {
+    const hash = tokenHash(token);
+    const invite = this.invites.find((i) => i.hash === hash && Date.parse(i.tamat) > now);
+    if (!invite) return null;
+    const { hash: _h, ...rest } = invite;
+    return rest;
+  }
+
+  /** Uses an invite: makes the account with the invite's role, and the link stops working. */
+  terimaJemputan(token: string, input: { username: unknown; nama: unknown; password: unknown }, now = Date.now()): Pengguna | string {
+    const invite = this.semakJemputan(token, now);
+    if (!invite) return "Pautan ini tidak sah atau sudah tamat. Minta pautan baru.";
+    const error = this.add({ ...input, peranan: invite.peranan }, invite.oleh);
+    if (error) return error;
+    this.invites = this.invites.filter((i) => i.id !== invite.id);
+    this.save();
+    return this.find(String(input.username).trim().toLowerCase())!;
+  }
+
+  batalJemputan(id: string): boolean {
+    const before = this.invites.length;
+    this.invites = this.invites.filter((i) => i.id !== id);
+    if (this.invites.length === before) return false;
+    this.save();
+    return true;
+  }
+
+  private prune(now: number): void {
+    const before = this.invites.length;
+    this.invites = this.invites.filter((i) => Date.parse(i.tamat) > now);
+    if (this.invites.length !== before) this.save();
+  }
+
   private save(): void {
     if (!this.path) return;
     mkdirSync(dirname(this.path), { recursive: true });
     const tmp = `${this.path}.tmp`;
-    writeFileSync(tmp, JSON.stringify({ pengguna: this.users }, null, 1), { mode: 0o600 });
+    writeFileSync(tmp, JSON.stringify({ pengguna: this.users, jemputan: this.invites }, null, 1), { mode: 0o600 });
     renameSync(tmp, this.path);
   }
 }

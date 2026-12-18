@@ -33,9 +33,13 @@ const STATIC_FILES: Record<string, { file: string; type: string }> = {
   "/login.js": { file: "login.js", type: "text/javascript; charset=utf-8" },
   "/akaun.css": { file: "akaun.css", type: "text/css; charset=utf-8" },
   "/sesi.js": { file: "sesi.js", type: "text/javascript; charset=utf-8" },
+  "/rangka.css": { file: "rangka.css", type: "text/css; charset=utf-8" },
+  "/jemput.html": { file: "jemput.html", type: "text/html; charset=utf-8" },
+  "/jemput.js": { file: "jemput.js", type: "text/javascript; charset=utf-8" },
+  "/fon/figtree.woff2": { file: "fon/figtree.woff2", type: "font/woff2" },
 };
 /** Reachable before signing in. */
-const PUBLIC_FILES = new Set(["/login.html", "/login.js", "/akaun.css"]);
+const PUBLIC_FILES = new Set(["/login.html", "/login.js", "/akaun.css", "/rangka.css", "/jemput.html", "/jemput.js", "/fon/figtree.woff2"]);
 const SECURITY_HEADERS = {
   "Cache-Control": "no-store",
   "X-Content-Type-Options": "nosniff",
@@ -165,6 +169,30 @@ export function createDashboardServer({
       limiter.ok(ip);
       return signIn(user, 200, { ok: true });
     }
+    // An invite link: anyone holding it may see its role and make their account, once.
+    const sertaiMatch = /^\/api\/sertai\/([\w-]{20,64})$/.exec(url.pathname);
+    if (sertaiMatch && password) {
+      if (limiter.blocked(ip)) return sendJson(res, 429, { ralat: "Terlalu banyak cubaan. Cuba lagi selepas 15 minit." });
+      if (req.method === "GET") {
+        const invite = akaun.semakJemputan(sertaiMatch[1]!);
+        if (!invite) {
+          limiter.fail(ip);
+          return sendJson(res, 404, { ralat: "Pautan ini tidak sah atau sudah tamat. Minta pautan baru daripada master admin." });
+        }
+        return sendJson(res, 200, { peranan: invite.peranan, nota: invite.nota, oleh: invite.oleh, tamat: invite.tamat });
+      }
+      if (req.method === "POST") {
+        if (!fromDashboard(req)) return sendJson(res, 403, { ralat: "Ditolak." });
+        const body = await readJson(req);
+        if (!body) return sendJson(res, 400, { ralat: "Data tidak sah." });
+        const result = akaun.terimaJemputan(sertaiMatch[1]!, { username: body.username, nama: body.nama, password: body.password });
+        if (typeof result === "string") {
+          if (!akaun.semakJemputan(sertaiMatch[1]!)) limiter.fail(ip);
+          return sendJson(res, 400, { ralat: result });
+        }
+        return signIn(result, 201, { ok: true });
+      }
+    }
     if (url.pathname === "/api/keluar" && req.method === "POST") {
       res.setHeader("Set-Cookie", clearCookie(secure));
       return sendJson(res, 200, { ok: true });
@@ -197,7 +225,8 @@ export function createDashboardServer({
     // ---------- Own profile and accounts ----------
     if (url.pathname === "/api/saya" && req.method === "GET") {
       return sendJson(res, 200, {
-        ...awam(user), bolehLatih: boleh(user.peranan, "latih"), bolehAkaun: boleh(user.peranan, "akaun"), logMasuk: Boolean(password),
+        ...awam(user), pemilik: Boolean(password ? user.pemilik : true),
+        bolehLatih: boleh(user.peranan, "latih"), bolehAkaun: boleh(user.peranan, "akaun"), logMasuk: Boolean(password),
       });
     }
     if (url.pathname === "/api/saya" && req.method === "POST") {
@@ -212,16 +241,22 @@ export function createDashboardServer({
       if (error) return sendJson(res, 400, { ralat: error });
       return signIn(akaun.find(user.username)!, 200, { ok: true }); // a new password ends other sessions, not this one
     }
-    if (url.pathname === "/api/pengguna" && req.method === "GET") return sendJson(res, 200, { pengguna: akaun.list() });
-    const akaunMatch = /^\/api\/pengguna(?:\/([a-z0-9._-]{3,30}))?$/.exec(url.pathname);
-    if (akaunMatch && req.method === "POST") {
+    if (url.pathname === "/api/pengguna" && req.method === "GET") return sendJson(res, 200, { pengguna: akaun.list(), jemputan: akaun.jemputan() });
+    if (url.pathname.startsWith("/api/pengguna/") && req.method === "POST") {
       if (!password) return sendJson(res, 400, { ralat: "Tiada akaun dalam mod tempatan." });
       if (!fromDashboard(req)) return sendJson(res, 403, { ralat: "Ditolak." });
       const body = await readJson(req);
       if (!body) return sendJson(res, 400, { ralat: "Data tidak sah." });
-      const error = akaunMatch[1]
-        ? akaun.update(akaunMatch[1], { nama: body.nama, peranan: body.peranan, aktif: body.aktif, password: body.password })
-        : akaun.add(body as { username: unknown; nama: unknown; peranan: unknown; password: unknown });
+      if (url.pathname === "/api/pengguna/jemput") {
+        const result = akaun.jemput(body.peranan, body.nota, user);
+        if (typeof result === "string") return sendJson(res, 400, { ralat: result });
+        return sendJson(res, 201, result);
+      }
+      const batal = /^\/api\/pengguna\/jemput\/([a-f0-9]{12})\/batal$/.exec(url.pathname);
+      if (batal) return akaun.batalJemputan(batal[1]!) ? sendJson(res, 200, { ok: true }) : sendJson(res, 404, { ralat: "Jemputan tiada." });
+      const akaunMatch = /^\/api\/pengguna\/([a-z0-9._-]{3,30})$/.exec(url.pathname);
+      if (!akaunMatch) return sendJson(res, 404, { ralat: "Tiada." });
+      const error = akaun.update(akaunMatch[1]!, { peranan: body.peranan, aktif: body.aktif, password: body.password }, user);
       if (error) return sendJson(res, 400, { ralat: error });
       return sendJson(res, 200, { ok: true });
     }

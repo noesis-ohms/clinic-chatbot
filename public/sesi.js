@@ -1,5 +1,5 @@
 // Shared by every signed-in page: sends the browser to the login page when the session has ended,
-// shows who is signed in (in #user-slot), and hides what this role may not use ([data-perlu="latih"|"akaun"]).
+// builds the side menu (#menu), and hides what this role may not use ([data-perlu="latih"|"akaun"]).
 "use strict";
 
 (() => {
@@ -15,6 +15,7 @@
   };
 
   const PERANAN = { masteradmin: "Master admin", manager: "Pengurus", staff: "Staf" };
+  window.namaPeranan = (me) => (me.pemilik && me.logMasuk ? "Pemilik" : PERANAN[me.peranan] ?? me.peranan);
   window.saya = realFetch("api/saya", { cache: "no-store" }).then(async (response) => {
     if (response.status === 401) {
       toLogin();
@@ -23,24 +24,139 @@
     return response.ok ? response.json() : null;
   }).catch(() => null);
 
+  // ---------- Side menu ----------
+  const SVG_NS = "http://www.w3.org/2000/svg";
+  const ICONS = {
+    ringkasan: ["M4 4h7v9H4z", "M13 4h7v5h-7z", "M13 11h7v9h-7z", "M4 15h7v5H4z"],
+    tindakan: ["M9 11.5l2.5 2.5L20 5.5", "M20 12v6a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h9"],
+    soalan: ["M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z", "M9.6 9.2a2.5 2.5 0 1 1 3.4 2.4c-.6.3-1 .8-1 1.5v.6", "M12 17h.01"],
+    peti: ["M20.5 11.6a8.4 8.4 0 0 1-12.3 7.5L3.5 20.5l1.4-4.5A8.4 8.4 0 1 1 20.5 11.6z"],
+    latih: ["M12 3.5l1.9 4.8 4.8 1.9-4.8 1.9L12 16.9l-1.9-4.8-4.8-1.9 4.8-1.9z", "M18.5 15.5l.8 1.9 1.9.8-1.9.8-.8 1.9-.8-1.9-1.9-.8 1.9-.8z"],
+    pengguna: ["M9 11.5a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7z", "M3 20a6 6 0 0 1 12 0", "M15.5 4.6a3.5 3.5 0 0 1 0 6.8", "M21 20a6 6 0 0 0-3.5-5.5"],
+    keluar: ["M14 4h4a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-4", "M9.5 16.5 5 12l4.5-4.5", "M5 12h10"],
+    teratai: ["M12 20c-2.2-2.6-3.2-5-3.2-7.6S9.8 7 12 4.5c2.2 2.5 3.2 5.3 3.2 7.9S14.2 17.4 12 20z", "M12 20c-4-.3-7.4-3.2-8.3-7.6 2.6.1 4.6 1 6 2.6", "M12 20c4-.3 7.4-3.2 8.3-7.6-2.6.1-4.6 1-6 2.6"],
+  };
+  function icon(name, size = 20) {
+    const node = document.createElementNS(SVG_NS, "svg");
+    const attrs = { viewBox: "0 0 24 24", width: size, height: size, fill: "none", stroke: "currentColor", "stroke-width": 1.75, "stroke-linecap": "round", "stroke-linejoin": "round", "aria-hidden": "true" };
+    for (const [k, v] of Object.entries(attrs)) node.setAttribute(k, String(v));
+    for (const d of ICONS[name]) {
+      const path = document.createElementNS(SVG_NS, "path");
+      path.setAttribute("d", d);
+      node.append(path);
+    }
+    return node;
+  }
+  window.ikon = icon;
+  function make(tag, props = {}, children = []) {
+    const node = document.createElement(tag);
+    for (const [k, v] of Object.entries(props)) {
+      if (k === "text") node.textContent = v;
+      else if (k === "class") node.className = v;
+      else node.setAttribute(k, v);
+    }
+    for (const child of children) if (child) node.append(child);
+    return node;
+  }
+
+  const onHome = page === "" || page === "index.html";
+  const homeView = () => location.hash.slice(1) || "ringkasan";
+  const ITEMS = [
+    { id: "ringkasan", label: "Ringkasan", href: "./#ringkasan", active: () => onHome && homeView() === "ringkasan" },
+    { id: "tindakan", label: "Perlu tindakan", href: "./#tindakan", active: () => onHome && homeView() === "tindakan" },
+    { id: "soalan", label: "Soalan tiada FAQ", href: "./#soalan", active: () => onHome && homeView() === "soalan" },
+    null,
+    { id: "peti", label: "Peti masuk", href: "peti-masuk.html", active: () => page === "peti-masuk.html" },
+    { id: "latih", label: "Latih bot", href: "latih.html", active: () => page === "latih.html", perlu: "bolehLatih" },
+    { id: "pengguna", label: "Pengguna", href: "akaun.html#pengguna", active: () => page === "akaun.html" && location.hash !== "#profil", perlu: "bolehAkaun" },
+  ];
+
+  const nav = document.getElementById("menu");
+  if (nav) {
+    nav.setAttribute("aria-label", "Menu utama");
+    const list = make("ul", { class: "menu-list" });
+    const pill = make("li", { class: "menu-pill", "aria-hidden": "true" });
+    list.append(pill);
+    const links = new Map();
+    for (const item of ITEMS) {
+      if (!item) {
+        list.append(make("li", { class: "menu-gap", "aria-hidden": "true" }));
+        continue;
+      }
+      const badge = item.id === "tindakan" ? make("span", { class: "menu-badge", id: "menu-badge", hidden: "" }) : null;
+      const link = make("a", { class: "menu-item", href: item.href, title: item.label }, [icon(item.id), make("span", { class: "menu-label", text: item.label }), badge]);
+      links.set(item, link);
+      list.append(make("li", item.perlu ? { hidden: "" } : {}, [link]));
+    }
+    const brand = make("a", { class: "menu-brand", href: "./#ringkasan", title: "Chatbot klinik" }, [
+      icon("teratai", 26), make("span", {}, [make("strong", { text: "Chatbot klinik" }), make("small", { text: "Klinik Teratai" })]),
+    ]);
+    const foot = make("div", { class: "menu-foot" });
+    nav.replaceChildren(brand, list, foot);
+
+    // Marks the current page; the pill slides to it.
+    const place = () => {
+      let current = null;
+      for (const [item, link] of links) {
+        const on = item.active();
+        if (on) link.setAttribute("aria-current", "page");
+        else link.removeAttribute("aria-current");
+        if (on && !link.parentElement.hidden) current = link.parentElement;
+      }
+      pill.classList.toggle("on", Boolean(current));
+      if (current) {
+        pill.style.transform = `translateY(${current.offsetTop}px)`;
+        pill.style.height = `${current.offsetHeight}px`;
+      }
+      const user = foot.querySelector(".menu-user");
+      if (user && page === "akaun.html" && location.hash === "#profil") user.setAttribute("aria-current", "page");
+      else if (user) user.removeAttribute("aria-current");
+    };
+    place();
+    requestAnimationFrame(() => requestAnimationFrame(() => pill.classList.add("ready")));
+    window.addEventListener("hashchange", place);
+    window.addEventListener("resize", place);
+
+    window.saya.then((me) => {
+      if (!me) return;
+      for (const [item, link] of links) if (item.perlu) link.parentElement.hidden = !me[item.perlu];
+      if (me.logMasuk) {
+        const initials = me.nama.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0].toUpperCase()).join("");
+        const user = make("a", { class: "menu-user", href: "akaun.html#profil", title: "Profil saya" }, [
+          make("span", { class: "avatar-mini", text: initials || "?", "aria-hidden": "true" }),
+          make("span", {}, [make("strong", { text: me.nama }), make("small", { text: window.namaPeranan(me) })]),
+        ]);
+        const out = make("button", { type: "button", class: "menu-out", title: "Keluar", "aria-label": "Keluar" }, [icon("keluar", 18)]);
+        out.addEventListener("click", async () => {
+          await realFetch("api/keluar", { method: "POST" });
+          location.href = "login.html";
+        });
+        foot.replaceChildren(user, out);
+      }
+      place();
+    });
+  }
+
+  /** Open staff cases in the last 30 days, shown on the menu. Pages call it again after ticking a case. */
+  window.kemasMenu = async () => {
+    const badge = document.getElementById("menu-badge");
+    if (!badge) return;
+    try {
+      const response = await realFetch("api/stats?range=30d", { cache: "no-store" });
+      if (!response.ok) return;
+      const open = (await response.json()).flagged.filter((row) => !row.status?.selesai).length;
+      badge.textContent = open > 99 ? "99+" : String(open);
+      badge.hidden = open === 0;
+      badge.parentElement.setAttribute("aria-label", `Perlu tindakan, ${open} belum selesai`);
+    } catch {
+      // Only a hint; the list itself is on the dashboard.
+    }
+  };
+  window.kemasMenu();
+
   window.saya.then((me) => {
     if (!me) return;
     for (const node of document.querySelectorAll('[data-perlu="latih"]')) node.hidden = !me.bolehLatih;
     for (const node of document.querySelectorAll('[data-perlu="akaun"]')) node.hidden = !me.bolehAkaun;
-    const slot = document.getElementById("user-slot");
-    if (!slot || !me.logMasuk) return;
-    const link = document.createElement("a");
-    link.href = "akaun.html";
-    link.className = "user-link";
-    link.textContent = `${me.nama} · ${PERANAN[me.peranan] ?? me.peranan}`;
-    const out = document.createElement("button");
-    out.type = "button";
-    out.className = "user-out";
-    out.textContent = "Keluar";
-    out.addEventListener("click", async () => {
-      await realFetch("api/keluar", { method: "POST" });
-      location.href = "login.html";
-    });
-    slot.replaceChildren(link, out);
   });
 })();

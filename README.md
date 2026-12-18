@@ -101,11 +101,13 @@ and `DASHBOARD_PASSWORD` in `.env` (it refuses to start without the password).
 
 With `DASHBOARD_PASSWORD` set, everyone signs in with their own account.
 
-- **First time**: the sign-in page asks for `DASHBOARD_PASSWORD` once, to create the first **master admin**. After that the password is no longer used to sign in.
-- **Roles**: master admin can do everything and manage accounts; **pengurus** (manager) everything except accounts; **staf** the dashboard, Peti masuk and the staff list, not Latih bot.
-- **Akaun** page (the name at the top): change your own name and password; master admin adds users with a temporary password, changes roles, sets passwords and turns accounts off. A turned-off account, or a changed password or role, signs that person out at once. There is always one active master admin.
-- Accounts live in `data/pengguna.json` (scrypt-hashed passwords) and sessions in a signed 7-day cookie. Ten wrong passwords from one address block sign-in for 15 minutes.
+- **First time**: the sign-in page asks for `DASHBOARD_PASSWORD` once, to create the first account. That account is the **owner** (pemilik). After that the password is no longer used to sign in.
+- **Roles**: master admin can do everything and manage people; **pengurus** (manager) everything except people; **staf** Ringkasan, Peti masuk and Perlu tindakan, not Latih bot. There can be several master admins, but only the owner can make or change a master admin, and nobody else can change the owner's account.
+- **Adding people**: in **Pengguna**, press **Jemput pengguna**, pick their role, and send them the link (copy it, or **Hantar di WhatsApp**). They choose their own name, user name and password. A link works once, for 7 days, and can be cancelled while unused. Only a hash of it is stored, so it is shown once.
+- **Pengguna** also changes roles, resets passwords and turns accounts off. A turned-off account, or a changed password or role, signs that person out at once. **Profil** (your name at the bottom of the menu) changes your own name and password.
+- Accounts and unused invites live in `data/pengguna.json` (scrypt-hashed passwords) and sessions in a signed 7-day cookie. Ten wrong passwords or invite links from one address block that address for 15 minutes.
 - Staff replies in Peti masuk show who sent them.
+- The side menu (Ringkasan, Perlu tindakan, Soalan tiada FAQ, Peti masuk, Latih bot, Pengguna) is on every page; Peti masuk and Latih bot show it as a narrow rail. The font is Figtree (SIL Open Font License, `public/fon/OFL.txt`), served from the dashboard itself.
 
 ## The bot's brain (Otak bot)
 

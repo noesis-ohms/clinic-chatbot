@@ -4,17 +4,18 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Peti masuk · Chatbot klinik</title>
+  <link rel="stylesheet" href="rangka.css">
   <link rel="stylesheet" href="inbox.css">
-  <script src="sesi.js"></script>
+  <script src="sesi.js" defer></script>
   <script src="inbox.js" defer></script>
 </head>
 <body>
+  <div class="shell fill">
+  <nav class="menu rail" id="menu"></nav>
   <div class="app" id="app">
     <aside class="sidebar" aria-label="Senarai chat">
       <header class="side-head">
-        <a class="back" href="./">‹ Dashboard</a>
         <h1>Peti masuk</h1>
-        <span class="user-slot" id="user-slot"></span>
       </header>
       <div class="search">
         <input type="search" id="search" placeholder="Cari nama atau nombor" autocomplete="off" aria-label="Cari chat">
@@ -53,6 +54,7 @@
         <p class="closed" id="closed" hidden>Sudah lebih 24 jam sejak pesakit mesej. WhatsApp hanya benarkan balasan selepas pesakit mesej semula.</p>
       </div>
     </section>
+  </div>
   </div>
 </body>
 </html>

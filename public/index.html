@@ -4,28 +4,27 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Dashboard chatbot klinik</title>
+  <link rel="stylesheet" href="rangka.css">
   <link rel="stylesheet" href="dashboard.css">
-  <script src="sesi.js"></script>
+  <script src="sesi.js" defer></script>
   <script src="dashboard.js" defer></script>
 </head>
 <body>
+  <div class="shell">
+  <nav class="menu" id="menu"></nav>
   <main class="viz-root">
     <header class="page-head">
       <div>
-        <h1>Dashboard chatbot klinik</h1>
+        <h1 id="view-title">Ringkasan</h1>
         <p class="subtle" id="updated">Memuatkan…</p>
-        <p class="subtle user-slot" id="user-slot"></p>
       </div>
-      <div class="head-actions">
-        <a class="inbox-link" href="peti-masuk.html">Peti masuk WhatsApp</a>
-        <a class="latih-link" href="latih.html" data-perlu="latih" hidden>Latih bot</a>
-        <div class="filters" role="radiogroup" aria-label="Julat masa" id="range"></div>
-      </div>
+      <div class="filters" role="radiogroup" aria-label="Julat masa" id="range"></div>
     </header>
 
     <p class="error-banner" id="load-error" hidden></p>
 
     <div id="content">
+      <div class="view" data-view="ringkasan">
       <section class="overview" aria-label="Ringkasan">
         <div class="hero card">
           <span class="label">Perbualan</span>
@@ -56,26 +55,28 @@
         </details>
       </section>
 
+      </div>
+
+      <div class="view" data-view="tindakan" hidden>
       <section class="card">
         <div class="card-head">
-          <div>
-            <h2>Perlu tindakan staf <span class="pending" id="pending"></span></h2>
-            <p class="subtle">Kecemasan, aduan, temujanji dan permintaan bercakap dengan staf. Tekan nombor telefon untuk buka chat. Tandakan ✓ bila selesai.</p>
-          </div>
+          <p class="subtle intro">Kecemasan, aduan, temujanji dan permintaan bercakap dengan staf. Tekan nombor telefon untuk buka chat, dan tandakan bila selesai. <span class="pending" id="pending"></span></p>
           <div class="filters" role="radiogroup" aria-label="Tapis kes" id="kes-filter"></div>
         </div>
         <div id="flagged"></div>
       </section>
+      </div>
 
+      <div class="view" data-view="soalan" hidden>
       <section class="card">
-        <h2>Soalan yang tiada dalam FAQ</h2>
-        <p class="subtle">Ajar bot jawapannya di menu Latih bot.</p>
+        <p class="subtle intro">Soalan pesakit yang bot tak dapat jawab daripada FAQ. <a href="latih.html" data-perlu="latih" hidden>Ajar bot di Latih bot</a></p>
         <div id="gaps"></div>
       </section>
-
+      </div>
     </div>
 
     <div class="tooltip" id="tooltip" role="status" hidden></div>
   </main>
+  </div>
 </body>
 </html>

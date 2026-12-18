@@ -4,14 +4,16 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Latih bot · Chatbot klinik</title>
+  <link rel="stylesheet" href="rangka.css">
   <link rel="stylesheet" href="latih.css">
-  <script src="sesi.js"></script>
+  <script src="sesi.js" defer></script>
   <script src="latih.js" defer></script>
 </head>
 <body>
+  <div class="shell fill">
+  <nav class="menu rail" id="menu"></nav>
   <div class="app">
     <nav class="side" aria-label="Menu Latih bot">
-      <a class="back" href="./">‹ Dashboard</a>
       <p class="brand">Latih bot</p>
       <button type="button" class="new-chat" id="new-chat">+ Sembang baru</button>
       <p class="nav-label">Menu</p>
@@ -21,7 +23,6 @@
         <button type="button" role="tab" data-tab="gaya" aria-selected="false">Gaya balasan</button>
         <button type="button" role="tab" data-tab="otak" aria-selected="false">Otak <span class="count" id="otak-count" hidden></span></button>
       </div>
-      <p class="user-slot" id="user-slot"></p>
       <p class="side-note">Peraturan keselamatan (soalan perubatan, kecemasan, privasi) tetap dan tidak boleh diubah di sini.</p>
     </nav>
 
@@ -126,6 +127,7 @@
       </details>
     </section>
     </main>
+  </div>
   </div>
 </body>
 </html>

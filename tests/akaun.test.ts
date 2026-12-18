@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdtempSync, readFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
@@ -74,22 +74,31 @@ test("first sign-in creates the master admin with the old dashboard password", a
   }
 });
 
+/** A master admin makes an invite; the invited person opens it and makes their account. Returns their cookie. */
+async function invite(base: string, admin: string, peranan: string, username: string) {
+  const made = await post(base, "/api/pengguna/jemput", { peranan, nota: username }, admin);
+  assert.equal(made.status, 201);
+  const { token } = await made.json();
+  const joined = await post(base, `/api/sertai/${token}`, { nama: username.toUpperCase(), username, password: "sendiri123" });
+  assert.equal(joined.status, 201);
+  return cookieOf(joined);
+}
+
 test("roles: staff cannot train the bot or manage accounts; manager cannot manage accounts", async () => {
   const { base, close } = await start();
   try {
     const admin = cookieOf(await post(base, "/api/masuk/mula", { nama: "Admin", username: "admin", password: "kuat12345", kataLaluanLama: "rahsia-lama" }));
-    assert.equal((await post(base, "/api/pengguna", { nama: "Siti", username: "siti", peranan: "staff", password: "sementara1" }, admin)).status, 200);
-    assert.equal((await post(base, "/api/pengguna", { nama: "Ali", username: "ali", peranan: "manager", password: "sementara1" }, admin)).status, 200);
+    const staff = await invite(base, admin, "staff", "siti");
+    const manager = await invite(base, admin, "manager", "ali");
     const users = await (await fetch(`${base}/api/pengguna`, { headers: { Cookie: admin } })).json();
     assert.equal(JSON.stringify(users).includes("hash"), false);
-
-    const staff = cookieOf(await post(base, "/api/masuk", { username: "siti", password: "sementara1" }));
-    const manager = cookieOf(await post(base, "/api/masuk", { username: "ali", password: "sementara1" }));
+    assert.equal(users.pengguna.find((u: { username: string }) => u.username === "siti").dijemputOleh, "Admin");
 
     assert.equal((await fetch(`${base}/api/stats`, { headers: { Cookie: staff } })).status, 200);
     assert.equal((await fetch(`${base}/api/kandungan/faq`, { headers: { Cookie: staff } })).status, 403);
     assert.equal((await fetch(`${base}/api/otak`, { headers: { Cookie: staff } })).status, 403);
     assert.equal((await fetch(`${base}/api/pengguna`, { headers: { Cookie: staff } })).status, 403);
+    assert.equal((await post(base, "/api/pengguna/jemput", { peranan: "staff" }, staff)).status, 403);
     const latih = await fetch(`${base}/latih.html`, { headers: { Cookie: staff }, redirect: "manual" });
     assert.equal(latih.status, 302);
 
@@ -100,13 +109,89 @@ test("roles: staff cannot train the bot or manage accounts; manager cannot manag
     // Turning an account off ends its session at once.
     assert.equal((await post(base, "/api/pengguna/siti", { aktif: false }, admin)).status, 200);
     assert.equal((await fetch(`${base}/api/stats`, { headers: { Cookie: staff } })).status, 401);
-    assert.equal((await post(base, "/api/masuk", { username: "siti", password: "sementara1" })).status, 401);
-
-    // The last master admin stays.
-    assert.equal((await post(base, "/api/pengguna/admin", { peranan: "staff" }, admin)).status, 400);
+    assert.equal((await post(base, "/api/masuk", { username: "siti", password: "sendiri123" })).status, 401);
   } finally {
     await close();
   }
+});
+
+test("invite links: the role is set by the master admin, a link works once, and can be cancelled", async () => {
+  const { base, close } = await start();
+  try {
+    const admin = cookieOf(await post(base, "/api/masuk/mula", { nama: "Admin", username: "admin", password: "kuat12345", kataLaluanLama: "rahsia-lama" }));
+    const { token, jemputan } = await (await post(base, "/api/pengguna/jemput", { peranan: "manager", nota: "Kak Ana" }, admin)).json();
+    assert.equal(jemputan.peranan, "manager");
+
+    // The page sees the role before signing in; a wrong token does not.
+    assert.deepEqual(Object.keys(await (await fetch(`${base}/api/sertai/${token}`)).json()).sort(), ["nota", "oleh", "peranan", "tamat"]);
+    assert.equal((await fetch(`${base}/api/sertai/${"x".repeat(32)}`)).status, 404);
+    assert.equal((await fetch(`${base}/jemput.html`)).status, 200);
+
+    // The person cannot pick their own role.
+    const joined = await post(base, `/api/sertai/${token}`, { nama: "Ana", username: "ana", password: "sendiri123", peranan: "masteradmin" });
+    assert.equal(joined.status, 201);
+    assert.equal((await (await fetch(`${base}/api/saya`, { headers: { Cookie: cookieOf(joined) } })).json()).peranan, "manager");
+
+    // Once only.
+    assert.equal((await post(base, `/api/sertai/${token}`, { nama: "Lain", username: "lain", password: "sendiri123" })).status, 400);
+
+    // A cancelled invite stops working.
+    const second = await (await post(base, "/api/pengguna/jemput", { peranan: "staff" }, admin)).json();
+    let list = await (await fetch(`${base}/api/pengguna`, { headers: { Cookie: admin } })).json();
+    assert.equal(list.jemputan.length, 1);
+    assert.equal(JSON.stringify(list).includes(second.token), false);
+    assert.equal((await post(base, `/api/pengguna/jemput/${second.jemputan.id}/batal`, {}, admin)).status, 200);
+    assert.equal((await fetch(`${base}/api/sertai/${second.token}`)).status, 404);
+    list = await (await fetch(`${base}/api/pengguna`, { headers: { Cookie: admin } })).json();
+    assert.equal(list.jemputan.length, 0);
+  } finally {
+    await close();
+  }
+});
+
+test("the owner: several master admins, but only the owner makes or changes them", async () => {
+  const { base, close } = await start();
+  try {
+    const owner = cookieOf(await post(base, "/api/masuk/mula", { nama: "Farhan", username: "farhan", password: "kuat12345", kataLaluanLama: "rahsia-lama" }));
+    assert.equal((await (await fetch(`${base}/api/saya`, { headers: { Cookie: owner } })).json()).pemilik, true);
+    const admin2 = await invite(base, owner, "masteradmin", "admin2");
+    const admin3 = await invite(base, owner, "masteradmin", "admin3");
+    assert.equal((await (await fetch(`${base}/api/saya`, { headers: { Cookie: admin2 } })).json()).pemilik, false);
+
+    // Another master admin can invite staff and managers, not master admins.
+    assert.equal((await post(base, "/api/pengguna/jemput", { peranan: "masteradmin" }, admin2)).status, 400);
+    const staff = await invite(base, admin2, "staff", "siti");
+    assert.ok(staff);
+    assert.equal((await post(base, "/api/pengguna/siti", { peranan: "manager" }, admin2)).status, 200);
+    assert.equal((await post(base, "/api/pengguna/siti", { peranan: "masteradmin" }, admin2)).status, 400);
+
+    // ...and cannot touch the owner or another master admin.
+    for (const change of [{ aktif: false }, { peranan: "staff" }, { password: "rampas12345" }]) {
+      assert.equal((await post(base, "/api/pengguna/farhan", change, admin2)).status, 400);
+      assert.equal((await post(base, "/api/pengguna/admin3", change, admin2)).status, 400);
+    }
+
+    // The owner can change master admins, but not turn their own account off.
+    assert.equal((await post(base, "/api/pengguna/admin3", { peranan: "manager" }, owner)).status, 200);
+    assert.equal((await fetch(`${base}/api/pengguna`, { headers: { Cookie: admin3 } })).status, 401);
+    assert.equal((await post(base, "/api/pengguna/farhan", { aktif: false }, owner)).status, 400);
+  } finally {
+    await close();
+  }
+});
+
+test("accounts made before owners existed: the first master admin becomes the owner", () => {
+  const dir = mkdtempSync(join(tmpdir(), "pemilik-"));
+  const path = join(dir, "pengguna.json");
+  const old = new Akaun(path);
+  old.add({ username: "farhan", nama: "Farhan", peranan: "masteradmin", password: "kuat12345" });
+  old.add({ username: "ali", nama: "Ali", peranan: "masteradmin", password: "kuat12345" });
+  const data = JSON.parse(readFileSync(path, "utf8"));
+  for (const user of data.pengguna) delete user.pemilik;
+  writeFileSync(path, JSON.stringify(data));
+  const akaun = new Akaun(path);
+  assert.equal(akaun.find("farhan")?.pemilik, true);
+  assert.equal(akaun.find("ali")?.pemilik, undefined);
 });
 
 test("profile: a user changes their own name and password", async () => {

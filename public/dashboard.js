@@ -19,6 +19,8 @@ const numberFormat = new Intl.NumberFormat("ms-MY");
 
 let range = new URLSearchParams(location.search).get("range") || "7d";
 let latest = null;
+/** Bars grow in on the first draw only, not on every refresh. */
+let pertama = true;
 
 const $ = (id) => document.getElementById(id);
 
@@ -82,8 +84,8 @@ function renderFilters() {
 
 // ---------- Overview ----------
 
-function tile(label, value, note, status) {
-  return el("div", { class: "tile" }, [
+function tile(label, value, note, status, href) {
+  return el(href ? "a" : "div", href ? { class: "tile", href } : { class: "tile" }, [
     el("span", { class: "label", text: label }),
     el("span", { class: "tile-value", text: value }),
     status
@@ -102,8 +104,8 @@ function renderOverview(stats) {
     tile("Kecemasan", numberFormat.format(t.kecemasan), "Bot suruh hubungi 999",
       t.kecemasan > 0 ? { level: "critical", text: "Semak segera" } : null),
     tile("Perlu tindakan staf", numberFormat.format(t.perluStaf), "Temujanji, aduan, mahu bercakap dengan staf",
-      t.perluStaf > 0 ? { level: "warning", text: "Perlu disusuli" } : null),
-    tile("Tiada dalam FAQ", numberFormat.format(t.maklumatTiada), "Soalan yang bot tak dapat jawab"),
+      t.perluStaf > 0 ? { level: "warning", text: "Perlu disusuli" } : null, "#tindakan"),
+    tile("Tiada dalam FAQ", numberFormat.format(t.maklumatTiada), "Soalan yang bot tak dapat jawab", null, "#soalan"),
     tile("Purata masa balas", latency, "Dari soalan hingga balasan"),
     tile("Anggaran kos API", `USD ${t.costUsd.toFixed(2)}`, "Ikut harga senarai model Claude"),
     tile("Ralat dan ditolak", numberFormat.format(t.errors + t.refusals),
@@ -177,7 +179,7 @@ function renderDailyChart(stats) {
     const band = plotW / days.length;
     const barW = Math.max(2, Math.min(24, band * 0.7));
 
-    const chart = svg("svg", { viewBox: `0 0 ${width} ${height}`, role: "img", "aria-label": "Mesej sehari mengikut ejen. Butiran dalam jadual di bawah." });
+    const chart = svg("svg", { class: pertama ? "tumbuh" : "", viewBox: `0 0 ${width} ${height}`, role: "img", "aria-label": "Mesej sehari mengikut ejen. Butiran dalam jadual di bawah." });
     for (let i = 0; i <= 4; i++) {
       const value = (yMax / 4) * i;
       const yy = y(value);
@@ -201,7 +203,9 @@ function renderDailyChart(stats) {
         const h = Math.max(0, yBottom - yTop);
         const isTop = j === stack.length - 1;
         const fill = colorOf(stats, agent.id);
-        group.append(isTop ? svg("path", { d: topRoundedRect(x, yTop, barW, h, 4), fill }) : svg("rect", { x, y: yTop, width: barW, height: h, fill }));
+        const mark = isTop ? svg("path", { d: topRoundedRect(x, yTop, barW, h, 4), fill }) : svg("rect", { x, y: yTop, width: barW, height: h, fill });
+        mark.style.animationDelay = `${i * 18}ms`;
+        group.append(mark);
         base += n;
       });
       // A hit area the full height of the column, wider than the bar.
@@ -249,7 +253,7 @@ function renderDailyChart(stats) {
 function renderAgents(stats) {
   const max = Math.max(1, ...stats.perAgent.map((row) => row.messages));
   $("agent-bars").replaceChildren(
-    el("div", { class: "bars" },
+    el("div", { class: pertama ? "bars tumbuh" : "bars" },
       stats.perAgent.map((row) => {
         const agent = stats.agents.find((a) => a.id === row.id);
         return el("div", { class: "bar-row" }, [
@@ -357,6 +361,7 @@ function checkCell(row) {
       });
       if (!response.ok) throw new Error(`HTTP ${response.status}`);
       await load();
+      window.kemasMenu?.();
     } catch (error) {
       box.checked = !box.checked;
       box.disabled = false;
@@ -400,6 +405,7 @@ function render(stats) {
   renderDailyChart(stats);
   renderAgents(stats);
   renderLists(stats);
+  pertama = false;
   const label = RANGES.find(([key]) => key === stats.range)?.[1] ?? "";
   $("updated").textContent = `${label} · dikemas kini ${whenFormat.format(new Date(stats.generatedAt))}`;
 }
@@ -428,6 +434,29 @@ window.addEventListener("resize", () => {
   resizeTimer = setTimeout(() => latest && renderDailyChart(latest), 150);
 });
 
+// ---------- Views (the side menu's Ringkasan, Perlu tindakan, Soalan tiada FAQ) ----------
+
+const VIEWS = { ringkasan: "Ringkasan", tindakan: "Perlu tindakan staf", soalan: "Soalan tiada dalam FAQ" };
+
+function showView() {
+  const name = VIEWS[location.hash.slice(1)] ? location.hash.slice(1) : "ringkasan";
+  for (const view of document.querySelectorAll(".view")) {
+    const on = view.dataset.view === name;
+    view.hidden = !on;
+    if (on) {
+      view.classList.remove("r-masuk");
+      void view.offsetWidth; // restart the entrance
+      view.classList.add("r-masuk");
+    }
+  }
+  $("view-title").textContent = VIEWS[name];
+  document.title = `${VIEWS[name]} · Chatbot klinik`;
+  // The chart measures its width, which is zero while hidden.
+  if (name === "ringkasan" && latest) renderDailyChart(latest);
+}
+window.addEventListener("hashchange", showView);
+
+showView();
 renderFilters();
 renderKesFilter();
 load();

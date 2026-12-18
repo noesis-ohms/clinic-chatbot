@@ -1,35 +1,35 @@
 :root {
   color-scheme: light;
-  --page: #faf9f6;
-  --side: #f2f0ea;
+  --page: #f8faf9;
+  --side: #f0f4f2;
   --surface-1: #ffffff;
-  --text-primary: #23221f;
-  --text-secondary: #6b6862;
-  --border: rgba(35, 34, 31, 0.12);
-  --axis: #c9c5bb;
-  --series-1: #2f6fbe;
+  --text-primary: #16221d;
+  --text-secondary: #5b6a63;
+  --border: rgba(22, 34, 29, 0.11);
+  --axis: #c3cdc8;
+  --series-1: #0f7656;
   --critical: #c8423b;
   --ok: #2c7a4b;
-  --user-bubble: #ece9e1;
-  --ink: #2b2a27;
+  --user-bubble: #e4ece8;
+  --ink: #16221d;
   --del: #fbeaea;
   --add: #e7f4ea;
 }
 @media (prefers-color-scheme: dark) {
   :root {
     color-scheme: dark;
-    --page: #1f1e1c;
-    --side: #191817;
-    --surface-1: #2a2926;
-    --text-primary: #ecebe7;
-    --text-secondary: #a4a19a;
-    --border: rgba(255, 255, 255, 0.12);
-    --axis: #4b4943;
-    --series-1: #5d9be3;
+    --page: #111816;
+    --side: #131b18;
+    --surface-1: #1b2522;
+    --text-primary: #e6ece9;
+    --text-secondary: #93a29b;
+    --border: rgba(255, 255, 255, 0.10);
+    --axis: #3e4a45;
+    --series-1: #3fb88a;
     --critical: #e5655e;
     --ok: #59b27c;
-    --user-bubble: #34332f;
-    --ink: #ecebe7;
+    --user-bubble: #22302b;
+    --ink: #e6ece9;
     --del: #3d2524;
     --add: #1f3627;
   }
@@ -37,9 +37,9 @@
 
 * { box-sizing: border-box; }
 html, body { margin: 0; height: 100%; }
-body { background: var(--page); color: var(--text-primary); font: 15px/1.55 system-ui, -apple-system, "Segoe UI", sans-serif; }
+body { background: var(--page); color: var(--text-primary); font: 15px/1.55 var(--r-font); }
 [hidden] { display: none !important; }
-h1, h2 { font-family: Georgia, "Times New Roman", serif; font-weight: 500; }
+h1, h2 { font-weight: 650; letter-spacing: -0.02em; }
 h2 { font-size: 20px; margin: 0; }
 .subtle { color: var(--text-secondary); margin: 4px 0 0; font-size: 13px; }
 
@@ -47,16 +47,14 @@ h2 { font-size: 20px; margin: 0; }
 
 /* ---------- Side menu ---------- */
 .side { background: var(--side); border-right: 1px solid var(--border); padding: 16px 12px; display: flex; flex-direction: column; gap: 6px; overflow-y: auto; }
-.back { color: var(--text-secondary); text-decoration: none; font-size: 13px; padding: 0 8px; }
-.back:hover { color: var(--text-primary); }
-.brand { font-family: Georgia, "Times New Roman", serif; font-size: 22px; margin: 4px 8px 10px; }
+.brand { font-size: 20px; font-weight: 650; letter-spacing: -0.02em; margin: 6px 8px 10px; }
 .new-chat { border: 1px solid var(--border); background: var(--surface-1); color: var(--text-primary); font: inherit; font-weight: 600; text-align: left; padding: 9px 12px; border-radius: 10px; cursor: pointer; }
 .new-chat:hover { background: var(--page); }
 .nav-label { font-size: 12px; color: var(--text-secondary); margin: 16px 8px 2px; }
 .nav { display: flex; flex-direction: column; gap: 2px; }
 .nav button { border: 0; background: none; color: var(--text-primary); font: inherit; text-align: left; padding: 8px 10px; border-radius: 8px; cursor: pointer; display: flex; justify-content: space-between; align-items: center; }
-.nav button:hover { background: rgba(127, 120, 105, 0.12); }
-.nav button[aria-selected="true"] { background: rgba(127, 120, 105, 0.2); font-weight: 600; }
+.nav button:hover { background: rgba(22, 34, 29, 0.06); }
+.nav button[aria-selected="true"] { background: rgba(22, 34, 29, 0.1); font-weight: 600; }
 .count { background: var(--critical); color: #fff; border-radius: 10px; font-size: 12px; padding: 0 7px; font-weight: 600; }
 .side-note { font-size: 12px; color: var(--text-secondary); padding: 8px; }
 button:focus-visible, a:focus-visible, textarea:focus-visible, input:focus-visible, select:focus-visible, summary:focus-visible { outline: 2px solid var(--series-1); outline-offset: 2px; }
@@ -164,8 +162,7 @@ h3 { font-size: 13px; font-weight: 600; margin: 18px 0 6px; color: var(--text-se
   .app { grid-template-columns: 1fr; grid-template-rows: auto 1fr; }
   .side { flex-direction: row; flex-wrap: wrap; align-items: center; gap: 6px 10px; padding: 10px 12px; border-right: 0; border-bottom: 1px solid var(--border); }
   .brand { font-size: 18px; margin: 0; }
-  .back { padding: 0; }
-  .nav-label, .side-note { display: none; }
+    .nav-label, .side-note { display: none; }
   .new-chat { margin-left: auto; padding: 6px 10px; font-size: 13px; }
   .nav { flex-direction: row; overflow-x: auto; width: 100%; }
   .nav button { white-space: nowrap; gap: 6px; }
@@ -173,7 +170,4 @@ h3 { font-size: 13px; font-weight: 600; margin: 18px 0 6px; color: var(--text-se
   .welcome h1 { font-size: 24px; }
   .code { min-height: 50vh; }
 }
-.user-slot { display: flex; flex-direction: column; gap: 2px; font-size: 12px; margin: auto 8px 0; }
-.user-slot a { color: var(--text-secondary); text-decoration: none; }
-.user-out { font: inherit; font-size: 12px; border: 0; background: none; color: var(--text-secondary); cursor: pointer; text-decoration: underline; padding: 0; text-align: left; }
-@media (max-width: 760px) { .user-slot { display: none; } }
+@media (max-width: 760px) { 
