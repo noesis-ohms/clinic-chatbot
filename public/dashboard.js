@@ -276,12 +276,12 @@ function renderAgents(stats) {
 
 // ---------- Lists ----------
 
-function table(headers, rows, { numeric = () => false, classes = [] } = {}) {
+function table(headers, rows, { numeric = () => false, classes = [], rowClass = () => "" } = {}) {
   return el("div", { class: "table-scroll" }, [
     el("table", {}, [
       el("thead", {}, [el("tr", {}, headers.map((h, col) => el("th", { class: numeric(col) ? "num" : "", text: h })))]),
-      el("tbody", {}, rows.map((row) =>
-        el("tr", {}, row.map((cell, col) => {
+      el("tbody", {}, rows.map((row, index) =>
+        el("tr", rowClass(index) ? { class: rowClass(index) } : {}, row.map((cell, col) => {
           const cls = [numeric(col) ? "num" : "", classes[col] || ""].join(" ").trim();
           const td = el("td", cls ? { class: cls } : {});
           if (cell instanceof Node) td.append(cell);
@@ -293,8 +293,8 @@ function table(headers, rows, { numeric = () => false, classes = [] } = {}) {
   ]);
 }
 
-function list(id, rows, emptyText, headers, classes) {
-  $(id).replaceChildren(rows.length ? table(headers, rows, { classes }) : el("p", { class: "empty-list", text: emptyText }));
+function list(id, rows, emptyText, headers, classes, rowClass) {
+  $(id).replaceChildren(rows.length ? table(headers, rows, { classes, rowClass }) : el("p", { class: "empty-list", text: emptyText }));
 }
 
 const SEBAB_LABEL = { temujanji: "Temujanji", aduan: "Aduan", keputusan_ujian: "Keputusan ujian", bercakap_staf: "Mahu cakap dengan staf", lain: "Perlu staf" };
@@ -319,12 +319,73 @@ function contactCell(row) {
   return el("span", { class: "contact" }, [el("span", { text: row.susulan.nama }), el("a", { href: `mailto:${row.susulan.email}`, text: row.susulan.email })]);
 }
 
+let kesFilter = "belum";
+
+function renderKesFilter() {
+  $("kes-filter").replaceChildren(
+    ...[["belum", "Belum selesai"], ["semua", "Semua"]].map(([key, label]) => {
+      const button = el("button", { type: "button", role: "radio", "aria-checked": String(key === kesFilter), text: label });
+      button.addEventListener("click", () => {
+        if (kesFilter === key) return;
+        kesFilter = key;
+        renderKesFilter();
+        if (latest) renderLists(latest);
+      });
+      return button;
+    }),
+  );
+}
+
+/** Tick when a case is settled: who, when and an optional note are kept. */
+function checkCell(row) {
+  const done = row.status?.selesai;
+  const box = el("input", { type: "checkbox", "aria-label": "Tanda selesai" });
+  box.checked = Boolean(done);
+  box.addEventListener("change", async () => {
+    let nota = "";
+    if (box.checked) {
+      const answer = prompt("Nota (pilihan) — apa yang dibuat?", "");
+      if (answer === null) { box.checked = false; return; }
+      nota = answer.trim();
+    }
+    box.disabled = true;
+    try {
+      const response = await fetch(`api/kes/${encodeURIComponent(row.conversationId)}`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "X-Dashboard": "1" },
+        body: JSON.stringify({ selesai: box.checked, nota }),
+      });
+      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+      await load();
+    } catch (error) {
+      box.checked = !box.checked;
+      box.disabled = false;
+      alert(`Tidak dapat simpan (${error.message}).`);
+    }
+  });
+  const parts = [box];
+  if (done) {
+    parts.push(el("span", { class: "check-by", text: `${row.status.oleh} · ${whenFormat.format(new Date(row.status.masa))}` }));
+    if (row.status.nota) parts.push(el("span", { class: "check-note", text: row.status.nota }));
+  }
+  return el("label", { class: "check" }, parts);
+}
+
+function questionCell(row) {
+  if (!(row.bilangan > 1)) return row.question;
+  return el("span", {}, [el("span", { text: row.question }), el("span", { class: "count-chip", text: `${row.bilangan} mesej` })]);
+}
+
 function renderLists(stats) {
+  const open = stats.flagged.filter((row) => !row.status?.selesai);
+  $("pending").textContent = open.length ? `${numberFormat.format(open.length)} belum selesai` : "";
+  const rows = kesFilter === "belum" ? open : stats.flagged;
   list("flagged",
-    stats.flagged.map((row) => [whenFormat.format(new Date(row.ts)), flagLabel(row), phoneCell(row), contactCell(row), row.question, agentChip(stats, row.agentId)]),
-    "Tiada yang perlu disusuli dalam julat ini.",
-    ["Masa", "Jenis", "Telefon", "Nama dan email", "Soalan pesakit", "Ejen"],
-    ["when", "", "nowrap", "", "msg", ""]);
+    rows.map((row) => [checkCell(row), whenFormat.format(new Date(row.ts)), flagLabel(row), phoneCell(row), contactCell(row), questionCell(row), agentChip(stats, row.agentId)]),
+    kesFilter === "belum" && stats.flagged.length ? "Semua kes dalam julat ini sudah selesai. ✓" : "Tiada yang perlu disusuli dalam julat ini.",
+    ["Selesai", "Masa", "Jenis", "Telefon", "Nama dan email", "Soalan pesakit", "Ejen"],
+    ["", "when", "", "nowrap", "", "msg", ""],
+    (index) => (rows[index].status?.selesai ? "done" : ""));
   list("gaps",
     stats.gaps.map((row) => [whenFormat.format(new Date(row.ts)), agentChip(stats, row.agentId), row.question]),
     "Semua soalan dalam julat ini dijawab daripada FAQ.",
@@ -368,5 +429,6 @@ window.addEventListener("resize", () => {
 });
 
 renderFilters();
+renderKesFilter();
 load();
 setInterval(load, REFRESH_MS);

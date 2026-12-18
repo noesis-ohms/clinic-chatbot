@@ -136,3 +136,6 @@ body { background: var(--page); color: var(--text); font: 14.5px/1.4 system-ui, 
   .messages { padding: 12px 10px 8px; }
   .bubble { max-width: 85%; }
 }
+.user-slot { display: flex; gap: 10px; align-items: center; font-size: 12px; }
+.user-slot a { color: var(--muted); text-decoration: none; }
+.user-out { font: inherit; font-size: 12px; border: 0; background: none; color: var(--muted); cursor: pointer; text-decoration: underline; padding: 0; }

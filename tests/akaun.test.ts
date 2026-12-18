@@ -1,0 +1,203 @@
+import assert from "node:assert/strict";
+import { mkdtempSync, readFileSync } from "node:fs";
+import { createServer } from "node:http";
+import type { AddressInfo } from "node:net";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { test } from "node:test";
+import { loadAgentTeam } from "../src/agents.ts";
+import { createDashboardServer } from "../src/dashboard.ts";
+import { appendRecord } from "../src/log.ts";
+import { Akaun, LoginLimiter, makeSession, readSession } from "../src/pengguna.ts";
+
+const team = loadAgentTeam("agents");
+const JSON_POST = { "Content-Type": "application/json", "X-Dashboard": "1" };
+
+async function start(inbox?: { url: string; token: string }) {
+  const dir = mkdtempSync(join(tmpdir(), "akaun-"));
+  const logPath = join(dir, "log.jsonl");
+  appendRecord(logPath, {
+    ts: new Date().toISOString(), conversationId: "c1", channel: "whatsapp", agentId: "kak-liza", question: "Nak cakap dengan staf", reply: "Okay.",
+    kecemasan: false, maklumatTiada: false, perluStaf: true, refusal: false, fallbackUsed: false, latencyMs: 900, telefon: "60123456789",
+    usage: { input: 1, output: 1, cacheRead: 0, cacheWrite: 0 },
+  });
+  const server = createDashboardServer({
+    logPath, team, password: "rahsia-lama", usersPath: join(dir, "pengguna.json"), kesPath: join(dir, "kes.json"),
+    secret: Buffer.alloc(32, 7), otakPath: join(dir, "otak.json"), dataDir: dir, inbox,
+  });
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+  const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+  return { base, dir, close: () => new Promise<void>((resolve) => server.close(() => resolve())) };
+}
+
+function cookieOf(response: Response): string {
+  return (response.headers.get("set-cookie") ?? "").split(";")[0]!;
+}
+
+async function post(base: string, path: string, body: unknown, cookie = "") {
+  return fetch(`${base}${path}`, { method: "POST", headers: { ...JSON_POST, Cookie: cookie }, body: JSON.stringify(body) });
+}
+
+test("first sign-in creates the master admin with the old dashboard password", async () => {
+  const { base, close } = await start();
+  try {
+    assert.equal((await fetch(`${base}/login.html`)).status, 200);
+    const page = await fetch(`${base}/`, { redirect: "manual" });
+    assert.equal(page.status, 302);
+    assert.match(page.headers.get("location") ?? "", /^login\.html/);
+    assert.equal((await fetch(`${base}/api/stats`)).status, 401);
+    assert.deepEqual(await (await fetch(`${base}/api/masuk/status`)).json(), { perluMula: true });
+
+    const account = { nama: "Farhan", username: "farhan", password: "kuat12345" };
+    assert.equal((await post(base, "/api/masuk/mula", { ...account, kataLaluanLama: "salah" })).status, 401);
+    const made = await post(base, "/api/masuk/mula", { ...account, kataLaluanLama: "rahsia-lama" });
+    assert.equal(made.status, 201);
+    const cookie = cookieOf(made);
+    assert.match(made.headers.get("set-cookie") ?? "", /HttpOnly; SameSite=Strict/);
+
+    // Only once.
+    assert.equal((await post(base, "/api/masuk/mula", { ...account, username: "lain", kataLaluanLama: "rahsia-lama" })).status, 409);
+    assert.deepEqual(await (await fetch(`${base}/api/masuk/status`)).json(), { perluMula: false });
+
+    const saya = await (await fetch(`${base}/api/saya`, { headers: { Cookie: cookie } })).json();
+    assert.equal(saya.peranan, "masteradmin");
+    assert.equal((await fetch(`${base}/api/stats`, { headers: { Cookie: cookie } })).status, 200);
+
+    // Wrong password, then the right one.
+    assert.equal((await post(base, "/api/masuk", { username: "farhan", password: "salah123" })).status, 401);
+    assert.equal((await post(base, "/api/masuk", { username: "farhan", password: "kuat12345" })).status, 200);
+    // Sign-in needs the dashboard's own header.
+    const bare = await fetch(`${base}/api/masuk`, { method: "POST", body: JSON.stringify({ username: "farhan", password: "kuat12345" }) });
+    assert.equal(bare.status, 403);
+  } finally {
+    await close();
+  }
+});
+
+test("roles: staff cannot train the bot or manage accounts; manager cannot manage accounts", async () => {
+  const { base, close } = await start();
+  try {
+    const admin = cookieOf(await post(base, "/api/masuk/mula", { nama: "Admin", username: "admin", password: "kuat12345", kataLaluanLama: "rahsia-lama" }));
+    assert.equal((await post(base, "/api/pengguna", { nama: "Siti", username: "siti", peranan: "staff", password: "sementara1" }, admin)).status, 200);
+    assert.equal((await post(base, "/api/pengguna", { nama: "Ali", username: "ali", peranan: "manager", password: "sementara1" }, admin)).status, 200);
+    const users = await (await fetch(`${base}/api/pengguna`, { headers: { Cookie: admin } })).json();
+    assert.equal(JSON.stringify(users).includes("hash"), false);
+
+    const staff = cookieOf(await post(base, "/api/masuk", { username: "siti", password: "sementara1" }));
+    const manager = cookieOf(await post(base, "/api/masuk", { username: "ali", password: "sementara1" }));
+
+    assert.equal((await fetch(`${base}/api/stats`, { headers: { Cookie: staff } })).status, 200);
+    assert.equal((await fetch(`${base}/api/kandungan/faq`, { headers: { Cookie: staff } })).status, 403);
+    assert.equal((await fetch(`${base}/api/otak`, { headers: { Cookie: staff } })).status, 403);
+    assert.equal((await fetch(`${base}/api/pengguna`, { headers: { Cookie: staff } })).status, 403);
+    const latih = await fetch(`${base}/latih.html`, { headers: { Cookie: staff }, redirect: "manual" });
+    assert.equal(latih.status, 302);
+
+    assert.equal((await fetch(`${base}/api/otak`, { headers: { Cookie: manager } })).status, 200);
+    assert.equal((await fetch(`${base}/latih.html`, { headers: { Cookie: manager } })).status, 200);
+    assert.equal((await fetch(`${base}/api/pengguna`, { headers: { Cookie: manager } })).status, 403);
+
+    // Turning an account off ends its session at once.
+    assert.equal((await post(base, "/api/pengguna/siti", { aktif: false }, admin)).status, 200);
+    assert.equal((await fetch(`${base}/api/stats`, { headers: { Cookie: staff } })).status, 401);
+    assert.equal((await post(base, "/api/masuk", { username: "siti", password: "sementara1" })).status, 401);
+
+    // The last master admin stays.
+    assert.equal((await post(base, "/api/pengguna/admin", { peranan: "staff" }, admin)).status, 400);
+  } finally {
+    await close();
+  }
+});
+
+test("profile: a user changes their own name and password", async () => {
+  const { base, close } = await start();
+  try {
+    const cookie = cookieOf(await post(base, "/api/masuk/mula", { nama: "Admin", username: "admin", password: "kuat12345", kataLaluanLama: "rahsia-lama" }));
+    assert.equal((await post(base, "/api/saya", { password: "baru12345", passwordLama: "salah" }, cookie)).status, 400);
+    const changed = await post(base, "/api/saya", { nama: "Dr Admin", password: "baru12345", passwordLama: "kuat12345" }, cookie);
+    assert.equal(changed.status, 200);
+    // The old session ends with the old password; the reply carries a new one.
+    assert.equal((await fetch(`${base}/api/stats`, { headers: { Cookie: cookie } })).status, 401);
+    const fresh = cookieOf(changed);
+    assert.equal((await (await fetch(`${base}/api/saya`, { headers: { Cookie: fresh } })).json()).nama, "Dr Admin");
+    assert.equal((await post(base, "/api/masuk", { username: "admin", password: "baru12345" })).status, 200);
+  } finally {
+    await close();
+  }
+});
+
+test("checklist: staff tick a case done with their name and a note", async () => {
+  const { base, close } = await start();
+  try {
+    const cookie = cookieOf(await post(base, "/api/masuk/mula", { nama: "Kak Ana", username: "ana", password: "kuat12345", kataLaluanLama: "rahsia-lama" }));
+    let stats = await (await fetch(`${base}/api/stats?range=today`, { headers: { Cookie: cookie } })).json();
+    assert.equal(stats.flagged.length, 1);
+    assert.equal(stats.flagged[0].status?.selesai, undefined);
+
+    assert.equal((await post(base, "/api/kes/c1", { selesai: true, nota: "Dah telefon" }, cookie)).status, 200);
+    stats = await (await fetch(`${base}/api/stats?range=today`, { headers: { Cookie: cookie } })).json();
+    assert.equal(stats.flagged[0].status.selesai, true);
+    assert.equal(stats.flagged[0].status.oleh, "Kak Ana");
+    assert.equal(stats.flagged[0].status.nota, "Dah telefon");
+
+    assert.equal((await post(base, "/api/kes/c1", { selesai: false }, cookie)).status, 200);
+    stats = await (await fetch(`${base}/api/stats?range=today`, { headers: { Cookie: cookie } })).json();
+    assert.equal(stats.flagged[0].status.selesai, false);
+  } finally {
+    await close();
+  }
+});
+
+test("a staff reply from the inbox carries the staff member's name", async () => {
+  let seen: unknown;
+  const fake = createServer((req, res) => {
+    let raw = "";
+    req.on("data", (c) => (raw += c)).on("end", () => {
+      seen = JSON.parse(raw);
+      res.writeHead(200, { "Content-Type": "application/json" }).end("{}");
+    });
+  });
+  await new Promise<void>((resolve) => fake.listen(0, "127.0.0.1", resolve));
+  const { base, close } = await start({ url: `http://127.0.0.1:${(fake.address() as AddressInfo).port}`, token: "t" });
+  try {
+    const cookie = cookieOf(await post(base, "/api/masuk/mula", { nama: "Kak Ana", username: "ana", password: "kuat12345", kataLaluanLama: "rahsia-lama" }));
+    assert.equal((await post(base, "/api/inbox/60123456789/hantar", { teks: "Hai", oleh: "Orang lain" }, cookie)).status, 200);
+    assert.deepEqual(seen, { teks: "Hai", oleh: "Kak Ana" });
+  } finally {
+    await close();
+    await new Promise<void>((resolve) => fake.close(() => resolve()));
+  }
+});
+
+test("passwords are hashed, sessions are signed, and sign-in failures are limited", () => {
+  const akaun = new Akaun(null);
+  assert.equal(akaun.add({ username: "AB", nama: "x", peranan: "staff", password: "kuat12345" }) !== null, true);
+  assert.equal(akaun.add({ username: "ali", nama: "Ali", peranan: "staff", password: "pendek" }) !== null, true);
+  assert.equal(akaun.add({ username: "ali", nama: "Ali", peranan: "boss", password: "kuat12345" }) !== null, true);
+  assert.equal(akaun.add({ username: "ali", nama: "Ali", peranan: "staff", password: "kuat12345" }), null);
+  assert.equal(akaun.login("ali", "kuat12345")?.username, "ali");
+  assert.equal(akaun.login("ali", "salah"), null);
+
+  const secret = Buffer.alloc(32, 1);
+  const value = makeSession(secret, akaun.find("ali")!);
+  assert.equal(readSession(secret, akaun, `klinik_sesi=${value}`)?.user.username, "ali");
+  assert.equal(readSession(Buffer.alloc(32, 2), akaun, `klinik_sesi=${value}`), null);
+  const tampered = value.slice(0, -2) + (value.endsWith("A") ? "BB" : "AA");
+  assert.equal(readSession(secret, akaun, `klinik_sesi=${tampered}`), null);
+
+  const limiter = new LoginLimiter();
+  for (let i = 0; i < 10; i++) limiter.fail("1.2.3.4");
+  assert.equal(limiter.blocked("1.2.3.4"), true);
+  assert.equal(limiter.blocked("5.6.7.8"), false);
+});
+
+test("the accounts file keeps no plain passwords", async () => {
+  const { base, dir, close } = await start();
+  try {
+    await post(base, "/api/masuk/mula", { nama: "Admin", username: "admin", password: "kuat12345", kataLaluanLama: "rahsia-lama" });
+    const file = readFileSync(join(dir, "pengguna.json"), "utf8");
+    assert.equal(file.includes("kuat12345"), false);
+  } finally {
+    await close();
+  }
+});

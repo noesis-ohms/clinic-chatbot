@@ -10,6 +10,10 @@ import { applyEdit, kandunganPaths, kandunganReader, readKandungan, restoreVersi
 import { askLatih, type LatihReply } from "./latih.ts";
 import { DEFAULT_LOG_PATH, readRecords } from "./log.ts";
 import { addSuggestions, buildOtakPrompt, DEFAULT_OTAK_PATH, loadOtak, newItem, removeItem, saveOtak, SUGGEST_EVERY_MS, suggestLessons, updateItem, type OtakItem } from "./otak.ts";
+import { DEFAULT_KES_PATH, KesStore } from "./kes.ts";
+import {
+  Akaun, awam, boleh, clearCookie, DEFAULT_USERS_PATH, LoginLimiter, makeSession, readSession, sessionCookie, sessionSecret, type Pengguna,
+} from "./pengguna.ts";
 import { computeStats, RANGES, type RangeKey } from "./stats.ts";
 
 const PUBLIC_DIR = new URL("../public/", import.meta.url);
@@ -23,7 +27,15 @@ const STATIC_FILES: Record<string, { file: string; type: string }> = {
   "/latih.html": { file: "latih.html", type: "text/html; charset=utf-8" },
   "/latih.css": { file: "latih.css", type: "text/css; charset=utf-8" },
   "/latih.js": { file: "latih.js", type: "text/javascript; charset=utf-8" },
+  "/akaun.html": { file: "akaun.html", type: "text/html; charset=utf-8" },
+  "/akaun.js": { file: "akaun.js", type: "text/javascript; charset=utf-8" },
+  "/login.html": { file: "login.html", type: "text/html; charset=utf-8" },
+  "/login.js": { file: "login.js", type: "text/javascript; charset=utf-8" },
+  "/akaun.css": { file: "akaun.css", type: "text/css; charset=utf-8" },
+  "/sesi.js": { file: "sesi.js", type: "text/javascript; charset=utf-8" },
 };
+/** Reachable before signing in. */
+const PUBLIC_FILES = new Set(["/login.html", "/login.js", "/akaun.css"]);
 const SECURITY_HEADERS = {
   "Cache-Control": "no-store",
   "X-Content-Type-Options": "nosniff",
@@ -34,8 +46,13 @@ const SECURITY_HEADERS = {
 export interface DashboardOptions {
   logPath: string;
   team: AgentTeam;
-  /** When set, the browser must sign in with this password (any user name). */
+  /** When set, everyone signs in with their own account. This password (DASHBOARD_PASSWORD) is used once,
+   *  to create the first master admin. Without it (local use) there is no sign-in. */
   password?: string;
+  /** Accounts file, the key that signs sessions, and the staff checklist. */
+  usersPath?: string | null;
+  secret?: Buffer;
+  kesPath?: string | null;
   /** The bot's brain (src/otak.ts). */
   otakPath?: string;
   /** Asks Claude for new lessons from recent chats. Missing when no Claude API key is set. */
@@ -100,16 +117,125 @@ export async function runSuggest(otakPath: string, suggest: () => Promise<OtakIt
 
 export function createDashboardServer({
   logPath, team, password, otakPath = DEFAULT_OTAK_PATH, suggest, inbox, dataDir = "data", baseDir = ".", latih,
+  usersPath = DEFAULT_USERS_PATH, secret, kesPath = DEFAULT_KES_PATH,
 }: DashboardOptions): Server {
   let suggesting = false;
   const paths = (name: Kandungan) => kandunganPaths(name, dataDir, baseDir);
+  const akaun = new Akaun(password ? usersPath : null);
+  const key = secret ?? (password && usersPath ? sessionSecret(`${dataDir}/.rahsia-sesi`) : Buffer.alloc(32));
+  const limiter = new LoginLimiter();
+  const kes = new KesStore(kesPath);
+  /** Without a password (local use) everyone is a master admin and nobody signs in. */
+  const LOCAL: Pengguna = { username: "tempatan", nama: "Tempatan", peranan: "masteradmin", hash: "", salt: "", versi: 0, aktif: true, dibuat: "" };
+
   return createServer(async (req, res) => {
-    if (password && !hasPassword(req.headers.authorization, password)) {
-      res.writeHead(401, { ...SECURITY_HEADERS, "WWW-Authenticate": 'Basic realm="Dashboard chatbot", charset="UTF-8"' });
-      res.end("Perlu kata laluan.");
+    const url = new URL(req.url ?? "/", "http://localhost");
+    const secure = req.headers["x-forwarded-proto"] === "https";
+    const ip = String(req.headers["x-forwarded-for"] ?? "").split(",")[0]!.trim() || req.socket.remoteAddress || "?";
+    const signIn = (user: Pengguna, code: number, body: unknown) => {
+      res.setHeader("Set-Cookie", sessionCookie(makeSession(key, user), secure));
+      sendJson(res, code, body);
+    };
+
+    // ---------- Signing in (no session needed) ----------
+    if (url.pathname === "/api/masuk/status" && req.method === "GET") return sendJson(res, 200, { perluMula: Boolean(password) && akaun.kosong });
+    if ((url.pathname === "/api/masuk" || url.pathname === "/api/masuk/mula") && req.method === "POST") {
+      if (!password) return sendJson(res, 400, { ralat: "Dashboard ini tidak perlu log masuk." });
+      if (!fromDashboard(req)) return sendJson(res, 403, { ralat: "Ditolak." });
+      if (limiter.blocked(ip)) return sendJson(res, 429, { ralat: "Terlalu banyak cubaan. Cuba lagi selepas 15 minit." });
+      const body = await readJson(req);
+      if (!body) return sendJson(res, 400, { ralat: "Data tidak sah." });
+      if (url.pathname === "/api/masuk/mula") {
+        // First time only: the old shared password proves this is the owner, who then becomes master admin.
+        if (!akaun.kosong) return sendJson(res, 409, { ralat: "Akaun pertama sudah dicipta. Log masuk biasa." });
+        if (!sameText(String(body.kataLaluanLama ?? ""), password)) {
+          limiter.fail(ip);
+          return sendJson(res, 401, { ralat: "Kata laluan dashboard lama salah." });
+        }
+        const error = akaun.add({ username: body.username, nama: body.nama, password: body.password, peranan: "masteradmin" });
+        if (error) return sendJson(res, 400, { ralat: error });
+        limiter.ok(ip);
+        return signIn(akaun.find(String(body.username).trim().toLowerCase())!, 201, { ok: true });
+      }
+      const user = akaun.login(String(body.username ?? ""), String(body.password ?? ""));
+      if (!user) {
+        limiter.fail(ip);
+        return sendJson(res, 401, { ralat: "Nama pengguna atau kata laluan salah." });
+      }
+      limiter.ok(ip);
+      return signIn(user, 200, { ok: true });
+    }
+    if (url.pathname === "/api/keluar" && req.method === "POST") {
+      res.setHeader("Set-Cookie", clearCookie(secure));
+      return sendJson(res, 200, { ok: true });
+    }
+    if (PUBLIC_FILES.has(url.pathname) && req.method === "GET") return sendFile(res, url.pathname);
+
+    // ---------- Everything else needs a signed-in account ----------
+    let user = LOCAL;
+    if (password) {
+      const session = readSession(key, akaun, req.headers.cookie);
+      if (!session) {
+        if (url.pathname.startsWith("/api/")) return sendJson(res, 401, { ralat: "Sila log masuk." });
+        const back = url.pathname === "/" ? "" : `?ke=${encodeURIComponent(url.pathname.slice(1))}`;
+        res.writeHead(302, { ...SECURITY_HEADERS, Location: `login.html${back}` }).end();
+        return;
+      }
+      user = session.user;
+      if (session.renew) res.setHeader("Set-Cookie", sessionCookie(makeSession(key, user), secure));
+    }
+    const needs = (perkara: "latih" | "akaun") => !boleh(user.peranan, perkara);
+    if ((url.pathname.startsWith("/api/otak") || url.pathname.startsWith("/api/kandungan") || url.pathname.startsWith("/api/latih")) && needs("latih")) {
+      return sendJson(res, 403, { ralat: "Peranan anda tidak dibenarkan mengubah bot." });
+    }
+    if (url.pathname.startsWith("/api/pengguna") && needs("akaun")) return sendJson(res, 403, { ralat: "Hanya master admin boleh urus akaun." });
+    if (url.pathname === "/latih.html" && needs("latih")) {
+      res.writeHead(302, { ...SECURITY_HEADERS, Location: "./" }).end();
       return;
     }
-    const url = new URL(req.url ?? "/", "http://localhost");
+
+    // ---------- Own profile and accounts ----------
+    if (url.pathname === "/api/saya" && req.method === "GET") {
+      return sendJson(res, 200, {
+        ...awam(user), bolehLatih: boleh(user.peranan, "latih"), bolehAkaun: boleh(user.peranan, "akaun"), logMasuk: Boolean(password),
+      });
+    }
+    if (url.pathname === "/api/saya" && req.method === "POST") {
+      if (!password) return sendJson(res, 400, { ralat: "Tiada akaun dalam mod tempatan." });
+      if (!fromDashboard(req)) return sendJson(res, 403, { ralat: "Ditolak." });
+      const body = await readJson(req);
+      if (!body) return sendJson(res, 400, { ralat: "Data tidak sah." });
+      if (body.password !== undefined && !akaun.login(user.username, String(body.passwordLama ?? ""))) {
+        return sendJson(res, 400, { ralat: "Kata laluan semasa salah." });
+      }
+      const error = akaun.update(user.username, { nama: body.nama, password: body.password });
+      if (error) return sendJson(res, 400, { ralat: error });
+      return signIn(akaun.find(user.username)!, 200, { ok: true }); // a new password ends other sessions, not this one
+    }
+    if (url.pathname === "/api/pengguna" && req.method === "GET") return sendJson(res, 200, { pengguna: akaun.list() });
+    const akaunMatch = /^\/api\/pengguna(?:\/([a-z0-9._-]{3,30}))?$/.exec(url.pathname);
+    if (akaunMatch && req.method === "POST") {
+      if (!password) return sendJson(res, 400, { ralat: "Tiada akaun dalam mod tempatan." });
+      if (!fromDashboard(req)) return sendJson(res, 403, { ralat: "Ditolak." });
+      const body = await readJson(req);
+      if (!body) return sendJson(res, 400, { ralat: "Data tidak sah." });
+      const error = akaunMatch[1]
+        ? akaun.update(akaunMatch[1], { nama: body.nama, peranan: body.peranan, aktif: body.aktif, password: body.password })
+        : akaun.add(body as { username: unknown; nama: unknown; peranan: unknown; password: unknown });
+      if (error) return sendJson(res, 400, { ralat: error });
+      return sendJson(res, 200, { ok: true });
+    }
+
+    // ---------- Staff checklist ----------
+    const kesMatch = /^\/api\/kes\/([\w-]{1,80})$/.exec(url.pathname);
+    if (kesMatch && req.method === "POST") {
+      if (!fromDashboard(req)) return sendJson(res, 403, { ralat: "Ditolak." });
+      const body = await readJson(req);
+      if (!body) return sendJson(res, 400, { ralat: "Data tidak sah." });
+      kes.set(kesMatch[1]!, body.selesai === true, user.nama, body.nota);
+      return sendJson(res, 200, kes.get(kesMatch[1]!));
+    }
+
     if (url.pathname === "/api/inbox" && req.method === "GET") return forwardInbox(res, inbox, "/chats");
     const inboxMatch = /^\/api\/inbox\/(\d{6,20})(?:\/(hantar|ambil|baca))?$/.exec(url.pathname);
     if (inboxMatch && !inboxMatch[2] && req.method === "GET") return forwardInbox(res, inbox, `/chats/${inboxMatch[1]}`);
@@ -117,7 +243,8 @@ export function createDashboardServer({
       if (!fromDashboard(req)) return sendJson(res, 403, { ralat: "Ditolak." });
       const body = await readJson(req);
       if (!body) return sendJson(res, 400, { ralat: "Data tidak sah." });
-      return forwardInbox(res, inbox, `/chats/${inboxMatch[1]}/${inboxMatch[2]}`, body);
+      // The inbox shows which staff member wrote each reply.
+      return forwardInbox(res, inbox, `/chats/${inboxMatch[1]}/${inboxMatch[2]}`, { ...body, oleh: user.nama });
     }
     const kandungan = /^\/api\/kandungan\/(faq|gaya)(?:\/(pulih|guna))?$/.exec(url.pathname);
     if (kandungan) {
@@ -213,17 +340,12 @@ export function createDashboardServer({
       const param = url.searchParams.get("range") ?? "7d";
       const range: RangeKey = param in RANGES ? (param as RangeKey) : "7d";
       const stats = computeStats(readRecords(logPath), team.agents, range);
+      const flagged = stats.flagged.map((row) => ({ ...row, status: kes.get(row.conversationId) }));
       res.writeHead(200, { ...SECURITY_HEADERS, "Content-Type": "application/json; charset=utf-8" });
-      res.end(JSON.stringify(stats));
+      res.end(JSON.stringify({ ...stats, flagged }));
       return;
     }
-    const asset = STATIC_FILES[url.pathname];
-    if (!asset) {
-      res.writeHead(404, SECURITY_HEADERS).end("Tiada.");
-      return;
-    }
-    res.writeHead(200, { ...SECURITY_HEADERS, "Content-Type": asset.type });
-    res.end(readFileSync(new URL(asset.file, PUBLIC_DIR)));
+    sendFile(res, url.pathname);
   });
 }
 
@@ -232,13 +354,20 @@ function fromDashboard(req: IncomingMessage): boolean {
   return req.headers["x-dashboard"] === "1" && String(req.headers["content-type"] ?? "").startsWith("application/json");
 }
 
-function hasPassword(header: string | undefined, password: string): boolean {
-  const match = /^Basic (.+)$/i.exec(header ?? "");
-  if (!match) return false;
-  const decoded = Buffer.from(match[1]!, "base64").toString("utf8");
-  const given = Buffer.from(decoded.slice(decoded.indexOf(":") + 1));
-  const expected = Buffer.from(password);
-  return given.length === expected.length && timingSafeEqual(given, expected);
+function sameText(given: string, expected: string): boolean {
+  const a = Buffer.from(given);
+  const b = Buffer.from(expected);
+  return a.length === b.length && timingSafeEqual(a, b);
+}
+
+function sendFile(res: ServerResponse, pathname: string): void {
+  const asset = STATIC_FILES[pathname];
+  if (!asset) {
+    res.writeHead(404, SECURITY_HEADERS).end("Tiada.");
+    return;
+  }
+  res.writeHead(200, { ...SECURITY_HEADERS, "Content-Type": asset.type });
+  res.end(readFileSync(new URL(asset.file, PUBLIC_DIR)));
 }
 
 function isLoopback(host: string): boolean {
@@ -278,7 +407,9 @@ if (import.meta.main) {
     })
     : undefined;
   const inbox = process.env.INBOX_URL && process.env.INBOX_TOKEN ? { url: process.env.INBOX_URL, token: process.env.INBOX_TOKEN } : undefined;
-  const server = createDashboardServer({ logPath: values.log, team, password, otakPath: values.otak, suggest, inbox, dataDir: values.data, latih });
+  const server = createDashboardServer({ logPath: values.log, team, password, otakPath: values.otak, suggest, inbox, dataDir: values.data, latih,
+    usersPath: `${values.data}/pengguna.json`, kesPath: `${values.data}/kes.json`,
+  });
   if (suggest) {
     // Once a week, by itself: checked every 6 hours, so a restart doesn't skip a week.
     const weekly = () => {

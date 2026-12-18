@@ -97,6 +97,16 @@ numbers, phone numbers and e-mails a patient types are masked before saving. The
 dashboard opens on this computer only. To open it on another address, set `HOST`
 and `DASHBOARD_PASSWORD` in `.env` (it refuses to start without the password).
 
+### Accounts
+
+With `DASHBOARD_PASSWORD` set, everyone signs in with their own account.
+
+- **First time**: the sign-in page asks for `DASHBOARD_PASSWORD` once, to create the first **master admin**. After that the password is no longer used to sign in.
+- **Roles**: master admin can do everything and manage accounts; **pengurus** (manager) everything except accounts; **staf** the dashboard, Peti masuk and the staff list, not Latih bot.
+- **Akaun** page (the name at the top): change your own name and password; master admin adds users with a temporary password, changes roles, sets passwords and turns accounts off. A turned-off account, or a changed password or role, signs that person out at once. There is always one active master admin.
+- Accounts live in `data/pengguna.json` (scrypt-hashed passwords) and sessions in a signed 7-day cookie. Ten wrong passwords from one address block sign-in for 15 minutes.
+- Staff replies in Peti masuk show who sent them.
+
 ## The bot's brain (Otak bot)
 
 The bot learns from its chats, but only what staff approve.
@@ -111,7 +121,8 @@ Suggestions need `ANTHROPIC_API_KEY` in the dashboard's environment (Docker Comp
 
 When a patient needs a person (to change or cancel an appointment, a complaint, test results, or asking for staff), the bot asks for their full name and e-mail so staff can follow up (never in an emergency, where it only says to call 999).
 
-- The dashboard's **Perlu tindakan staf** list shows the patient's WhatsApp number (it opens the chat in Peti masuk), the kind of case, and the name and e-mail once given. The chat log keeps the number only on these messages.
+- The dashboard's **Perlu tindakan staf** list has one row per chat and shows the patient's WhatsApp number (it opens the chat in Peti masuk), the kind of case, and the name and e-mail once given. The chat log keeps the number only on these messages.
+- Tick **Selesai** when a case is settled: the row keeps who ticked it, when, and an optional note (`data/kes.json`). The list shows **Belum selesai** by default; **Semua** shows the settled ones too.
 - Each new case is e-mailed to the clinic, and again when the name and e-mail arrive. The e-mail has the contact details, the kind of case and a link to the chat; never the message text or health details.
 - Turn e-mails on with `bash deploy/setup-email.sh` on the VPS: it asks for the Gmail address that sends them, its app password (typed hidden) and the address to send to (default teratai.medik@gmail.com).
 

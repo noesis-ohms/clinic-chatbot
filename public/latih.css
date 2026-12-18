@@ -58,7 +58,7 @@ h2 { font-size: 20px; margin: 0; }
 .nav button:hover { background: rgba(127, 120, 105, 0.12); }
 .nav button[aria-selected="true"] { background: rgba(127, 120, 105, 0.2); font-weight: 600; }
 .count { background: var(--critical); color: #fff; border-radius: 10px; font-size: 12px; padding: 0 7px; font-weight: 600; }
-.side-note { margin-top: auto; font-size: 12px; color: var(--text-secondary); padding: 8px; }
+.side-note { font-size: 12px; color: var(--text-secondary); padding: 8px; }
 button:focus-visible, a:focus-visible, textarea:focus-visible, input:focus-visible, select:focus-visible, summary:focus-visible { outline: 2px solid var(--series-1); outline-offset: 2px; }
 
 .main { min-width: 0; min-height: 0; overflow: hidden; display: flex; }
@@ -173,3 +173,7 @@ h3 { font-size: 13px; font-weight: 600; margin: 18px 0 6px; color: var(--text-se
   .welcome h1 { font-size: 24px; }
   .code { min-height: 50vh; }
 }
+.user-slot { display: flex; flex-direction: column; gap: 2px; font-size: 12px; margin: auto 8px 0; }
+.user-slot a { color: var(--text-secondary); text-decoration: none; }
+.user-out { font: inherit; font-size: 12px; border: 0; background: none; color: var(--text-secondary); cursor: pointer; text-decoration: underline; padding: 0; text-align: left; }
+@media (max-width: 760px) { .user-slot { display: none; } }

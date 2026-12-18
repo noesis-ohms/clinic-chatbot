@@ -43,16 +43,3 @@ test("the dashboard serves its page and the stats from the log", async () => {
     await close();
   }
 });
-
-test("with a password set, the dashboard asks for it", async () => {
-  const { base, close } = await start("rahsia");
-  try {
-    assert.equal((await fetch(`${base}/api/stats`)).status, 401);
-    const wrong = { Authorization: `Basic ${Buffer.from("staf:salah").toString("base64")}` };
-    assert.equal((await fetch(`${base}/api/stats`, { headers: wrong })).status, 401);
-    const right = { Authorization: `Basic ${Buffer.from("staf:rahsia").toString("base64")}` };
-    assert.equal((await fetch(`${base}/api/stats`, { headers: right })).status, 200);
-  } finally {
-    await close();
-  }
-});

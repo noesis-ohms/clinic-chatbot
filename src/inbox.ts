@@ -28,6 +28,8 @@ export interface InboxMessage {
   teks: string;
   ts: string;
   tanda?: Tanda;
+  /** For staff replies: who wrote it. */
+  oleh?: string;
 }
 
 export interface InboxChat {
@@ -92,10 +94,11 @@ export class Inbox {
   }
 
   /** A message the bot or staff sent (or tried to send). */
-  outgoing(phone: string, teks: string, dari: "bot" | "staf", waId?: string, failed = false): InboxMessage {
+  outgoing(phone: string, teks: string, dari: "bot" | "staf", waId?: string, failed = false, oleh?: string): InboxMessage {
     const chat = this.chatFor(phone);
     const message: InboxMessage = { id: randomUUID(), dari, teks: teks.slice(0, MAX_TEXT), ts: this.iso(), tanda: failed ? "gagal" : "dihantar" };
     if (waId) message.waId = waId;
+    if (oleh) message.oleh = oleh.slice(0, 80);
     this.push(chat, message);
     if (dari === "staf") {
       chat.stafHingga = new Date(this.now() + STAFF_HOLD_MS).toISOString();
@@ -280,7 +283,7 @@ export function createInboxServer({ inbox, token, send, onStaffReply }: InboxSer
     }
     try {
       const waId = await send(phone, teks);
-      const message = inbox.outgoing(phone, teks, "staf", waId);
+      const message = inbox.outgoing(phone, teks, "staf", waId, false, typeof body.oleh === "string" ? body.oleh : undefined);
       onStaffReply?.(phone, teks);
       return json(res, 200, message);
     } catch (error) {

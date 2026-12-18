@@ -37,7 +37,7 @@ export interface Stats {
   perAgent: { id: string; messages: number; maklumatTiada: number; perluStaf: number; kecemasan: number }[];
   gaps: Pick<ChatRecord, "ts" | "agentId" | "question">[];
   flagged: (Pick<ChatRecord, "ts" | "conversationId" | "agentId" | "question" | "reply" | "kecemasan" | "perluStaf" | "telefon" | "sebabStaf">
-    & { susulan: { nama: string; email: string } | null })[];
+    & { susulan: { nama: string; email: string } | null; bilangan: number })[];
   recent: Pick<ChatRecord, "ts" | "conversationId" | "agentId" | "question" | "reply" | "error">[];
 }
 
@@ -119,14 +119,19 @@ export function computeStats(records: ChatRecord[], agents: Agent[], range: Rang
       .filter((record) => record.maklumatTiada && !record.error)
       .slice(0, LIST_LIMIT)
       .map(({ ts, agentId, question }) => ({ ts, agentId, question })),
-    flagged: newestFirst
-      .filter((record) => (record.kecemasan || record.perluStaf) && !record.error)
-      .slice(0, LIST_LIMIT)
-      .map(({ ts, conversationId, agentId, question, reply, kecemasan, perluStaf, telefon, sebabStaf }) => ({
-        ts, conversationId, agentId, question, reply, kecemasan, perluStaf, telefon, sebabStaf,
-        // The name and e-mail often come a message or two later in the same conversation.
-        susulan: followUps.get(conversationId) ?? null,
-      })),
+    // One case per conversation: its newest message that needed staff, and whether any of them was an emergency.
+    flagged: [...Map.groupBy(newestFirst.filter((record) => (record.kecemasan || record.perluStaf) && !record.error), (r) => r.conversationId).values()]
+      .slice(0, 100)
+      .map((group) => {
+        const { ts, conversationId, agentId, question, reply, perluStaf, telefon, sebabStaf } = group[0]!;
+        return {
+          ts, conversationId, agentId, question, reply, perluStaf, telefon, sebabStaf,
+          kecemasan: group.some((r) => r.kecemasan),
+          bilangan: group.length,
+          // The name and e-mail often come a message or two later in the same conversation.
+          susulan: followUps.get(conversationId) ?? null,
+        };
+      }),
     recent: newestFirst.slice(0, LIST_LIMIT).map(({ ts, conversationId, agentId, question, reply, error }) => ({ ts, conversationId, agentId, question, reply, error })),
   };
 }

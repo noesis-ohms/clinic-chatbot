@@ -166,10 +166,11 @@ function renderChat() {
       lastFrom = "";
     }
     const out = m.dari !== "pesakit";
-    const first = m.dari !== lastFrom;
-    lastFrom = m.dari;
+    const from = `${m.dari}:${m.oleh ?? ""}`;
+    const first = from !== lastFrom;
+    lastFrom = from;
     nodes.push(el("div", { class: `bubble ${out ? "out" : "in"} ${m.dari}${first ? " first" : ""}` }, [
-      out && first ? el("span", { class: "who", text: m.dari === "bot" ? "Bot" : "Staf" }) : null,
+      out && first ? el("span", { class: "who", text: m.dari === "bot" ? "Bot" : m.oleh ? `Staf · ${m.oleh}` : "Staf" }) : null,
       el("span", { text: m.teks }),
       el("span", { class: "stamp" }, [el("span", { text: timeFormat.format(new Date(m.ts)) }), out ? ticks(m.tanda) : null]),
     ]));

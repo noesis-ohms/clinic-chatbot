@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="ms">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Akaun · Chatbot klinik</title>
+  <link rel="stylesheet" href="akaun.css">
+  <script src="sesi.js"></script>
+  <script src="akaun.js" defer></script>
+</head>
+<body>
+  <main class="page">
+    <div class="top">
+      <a class="back" href="./">‹ Dashboard</a>
+      <span id="user-slot"></span>
+    </div>
+
+    <section class="card">
+      <h1>Profil saya</h1>
+      <p class="muted" id="saya-info"></p>
+      <div class="grid2">
+        <form id="profil">
+          <h2>Nama</h2>
+          <label>Nama penuh <input name="nama" autocomplete="name" required></label>
+          <p class="msg" id="profil-msg" role="status" hidden></p>
+          <div><button type="submit" class="btn primary">Simpan nama</button></div>
+        </form>
+        <form id="tukar">
+          <h2>Tukar kata laluan</h2>
+          <label>Kata laluan semasa <input name="passwordLama" type="password" autocomplete="current-password" required></label>
+          <label>Kata laluan baru <input name="password" type="password" autocomplete="new-password" minlength="8" required></label>
+          <label>Ulang kata laluan baru <input name="ulang" type="password" autocomplete="new-password" minlength="8" required></label>
+          <p class="msg" id="tukar-msg" role="status" hidden></p>
+          <div><button type="submit" class="btn primary">Tukar kata laluan</button></div>
+        </form>
+      </div>
+    </section>
+
+    <section class="card" data-perlu="akaun" hidden>
+      <h1>Pengguna</h1>
+      <p class="muted">Master admin: semua termasuk akaun. Pengurus: semua kecuali akaun. Staf: dashboard, Peti masuk dan tindakan staf (bukan Latih bot).</p>
+      <p class="msg" id="pengguna-msg" role="status" hidden></p>
+      <div class="table-scroll"><table>
+        <thead><tr><th>Nama</th><th>Nama pengguna</th><th>Peranan</th><th>Status</th><th></th></tr></thead>
+        <tbody id="pengguna"></tbody>
+      </table></div>
+
+      <form id="tambah">
+        <h2>Tambah pengguna</h2>
+        <div class="row">
+          <label>Nama penuh <input name="nama" required></label>
+          <label>Nama pengguna <input name="username" autocapitalize="none" pattern="[a-z0-9._\-]{3,30}" title="3 hingga 30 aksara: huruf kecil, nombor, titik, sengkang" required></label>
+        </div>
+        <div class="row">
+          <label>Peranan
+            <select name="peranan">
+              <option value="staff">Staf</option>
+              <option value="manager">Pengurus</option>
+              <option value="masteradmin">Master admin</option>
+            </select>
+          </label>
+          <label>Kata laluan sementara (8+ aksara) <input name="password" type="text" autocomplete="off" minlength="8" required></label>
+        </div>
+        <p class="muted">Beri nama pengguna dan kata laluan sementara kepada staf. Mereka boleh tukar kata laluan di halaman ini selepas log masuk.</p>
+        <div><button type="submit" class="btn primary">Tambah</button></div>
+      </form>
+    </section>
+  </main>
+</body>
+</html>

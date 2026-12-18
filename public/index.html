@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Dashboard chatbot klinik</title>
   <link rel="stylesheet" href="dashboard.css">
+  <script src="sesi.js"></script>
   <script src="dashboard.js" defer></script>
 </head>
 <body>
@@ -13,10 +14,11 @@
       <div>
         <h1>Dashboard chatbot klinik</h1>
         <p class="subtle" id="updated">Memuatkan…</p>
+        <p class="subtle user-slot" id="user-slot"></p>
       </div>
       <div class="head-actions">
         <a class="inbox-link" href="peti-masuk.html">Peti masuk WhatsApp</a>
-        <a class="latih-link" href="latih.html">Latih bot</a>
+        <a class="latih-link" href="latih.html" data-perlu="latih" hidden>Latih bot</a>
         <div class="filters" role="radiogroup" aria-label="Julat masa" id="range"></div>
       </div>
     </header>
@@ -55,8 +57,13 @@
       </section>
 
       <section class="card">
-        <h2>Perlu tindakan staf</h2>
-        <p class="subtle">Kecemasan, aduan, temujanji dan permintaan bercakap dengan staf. Tekan nombor telefon untuk buka chat.</p>
+        <div class="card-head">
+          <div>
+            <h2>Perlu tindakan staf <span class="pending" id="pending"></span></h2>
+            <p class="subtle">Kecemasan, aduan, temujanji dan permintaan bercakap dengan staf. Tekan nombor telefon untuk buka chat. Tandakan ✓ bila selesai.</p>
+          </div>
+          <div class="filters" role="radiogroup" aria-label="Tapis kes" id="kes-filter"></div>
+        </div>
         <div id="flagged"></div>
       </section>
 

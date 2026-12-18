@@ -155,3 +155,15 @@ td.nowrap { white-space: nowrap; }
 .phone-link:hover, .contact a:hover { text-decoration: underline; }
 .contact { display: flex; flex-direction: column; }
 .subtle-cell { color: var(--text-secondary); }
+.user-slot { display: flex; gap: 10px; align-items: center; }
+.user-slot a { color: var(--text-secondary); text-decoration: none; }
+.user-slot a:hover { color: var(--text-primary); text-decoration: underline; }
+.user-out { font: inherit; font-size: 13px; border: 0; background: none; color: var(--text-secondary); cursor: pointer; text-decoration: underline; padding: 0; }
+.pending { font-size: 13px; font-weight: 600; color: var(--critical); margin-left: 6px; }
+tr.done td { color: var(--text-secondary); }
+tr.done td.msg { text-decoration: line-through; text-decoration-color: var(--axis); }
+.check { display: flex; flex-direction: column; gap: 2px; min-width: 110px; cursor: pointer; }
+.check-by { font-size: 12px; font-weight: 600; color: var(--text-secondary); }
+.check input { width: 16px; height: 16px; accent-color: #1f8a4c; }
+.check-note { font-size: 12px; color: var(--text-secondary); }
+.count-chip { display: block; font-size: 11px; color: var(--text-secondary); margin-top: 2px; }
