@@ -19,6 +19,8 @@ export interface ChatRecord {
   refusal: boolean;
   fallbackUsed: boolean;
   latencyMs: number;
+  /** The Claude model used; missing on records written before the model could change (those used Claude Opus 5.5). */
+  model?: string;
   usage: TokenUsage;
   /** Set when the Claude API call failed and no reply was sent. */
   error?: string;

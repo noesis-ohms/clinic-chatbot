@@ -5,17 +5,20 @@ export const FALLBACK_REPLY =
   "Maaf, saya tidak dapat membantu dengan soalan itu. Sila hubungi klinik terus. / " +
   "Sorry, I can't help with that. Please contact the clinic directly.";
 
-/** The answering agent's system prompt: shared rules, then the agent's own prompt, then the clinic FAQ. */
-export function buildAgentPrompt(agent: Agent, sharedRules: string, faq: string): string {
+/** The part of every agent's system prompt that is the same for all four: shared rules, then the clinic FAQ. */
+export function buildSharedPrompt(sharedRules: string, faq: string): string {
   return `${sharedRules}
-
-# Watak anda
-
-${agent.prompt}
 
 <faq>
 ${faq}
 </faq>`;
+}
+
+/** The answering agent's own part of the system prompt, after the shared part. */
+export function buildAgentPrompt(agent: Agent): string {
+  return `# Watak anda
+
+${agent.prompt}`;
 }
 
 export function buildRouterPrompt(agents: Agent[]): string {

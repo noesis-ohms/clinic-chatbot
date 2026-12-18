@@ -105,7 +105,7 @@ function renderOverview(stats) {
       t.perluStaf > 0 ? { level: "warning", text: "Perlu disusuli" } : null),
     tile("Tiada dalam FAQ", numberFormat.format(t.maklumatTiada), "Soalan yang bot tak dapat jawab"),
     tile("Purata masa balas", latency, "Dari soalan hingga balasan"),
-    tile("Anggaran kos API", `USD ${t.costUsd.toFixed(2)}`, "Harga senarai Claude Opus 5.5"),
+    tile("Anggaran kos API", `USD ${t.costUsd.toFixed(2)}`, "Ikut harga senarai model Claude"),
     tile("Ralat dan ditolak", numberFormat.format(t.errors + t.refusals),
       `${t.errors} ralat API, ${t.refusals} ditolak, ${t.fallbacks} guna model sandaran`),
   );

@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto";
 import { createInterface } from "node:readline/promises";
 import { parseArgs } from "node:util";
 import { findAgent, loadAgentTeam } from "./agents.ts";
-import { answer, type ChatTurn } from "./bot.ts";
+import { answer, DEFAULT_MODEL, type ChatTurn } from "./bot.ts";
 import { loadFaq, unfilledPlaceholders } from "./faq.ts";
 import { appendRecord, DEFAULT_LOG_PATH } from "./log.ts";
 
@@ -30,15 +30,16 @@ if (missing > 0) {
 }
 
 const client = new Anthropic();
+const model = process.env.CLAUDE_MODEL || DEFAULT_MODEL;
 const history: ChatTurn[] = [];
 const conversationId = randomUUID();
 const zeroUsage = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 };
 
 async function ask(question: string): Promise<void> {
   const started = Date.now();
-  const base = { ts: new Date().toISOString(), conversationId, channel: "terminal", question };
+  const base = { ts: new Date().toISOString(), conversationId, channel: "terminal", question, model };
   try {
-    const result = await answer({ client, team, faq, question, history });
+    const result = await answer({ client, team, faq, question, history, model });
     history.push({ role: "user", text: question }, { role: "assistant", text: result.reply, agentId: result.agentId });
     const flags = [result.kecemasan && "kecemasan", result.perluStaf && "perlu staf", result.maklumatTiada && "tiada dalam FAQ"].filter(Boolean);
     console.log(`${findAgent(team, result.agentId).nama}: ${result.reply}${flags.length ? `\n  [${flags.join(", ")}]` : ""}\n`);

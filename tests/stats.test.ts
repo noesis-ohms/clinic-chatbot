@@ -20,8 +20,11 @@ test("days are counted in Malaysia time", () => {
   assert.equal(malaysiaDate("2026-12-10T15:59:00Z"), "2026-12-10");
 });
 
-test("cost uses the Opus 5.5 list prices", () => {
-  assert.equal(costUsd({ input: 1_000_000, output: 1_000_000, cacheRead: 1_000_000, cacheWrite: 1_000_000 }), 4 + 20 + 0.2 + 5);
+test("cost uses each model's list prices, and Opus 5.5's for records without a model", () => {
+  const million = { input: 1_000_000, output: 1_000_000, cacheRead: 1_000_000, cacheWrite: 1_000_000 };
+  assert.equal(costUsd(million), 4 + 20 + 0.2 + 5);
+  assert.equal(costUsd(million, "claude-haiku-5-5"), 0.1 + 0.5 + 0.01 + 0.125);
+  assert.equal(costUsd(million, "claude-sonnet-5-5"), 2 + 10 + 0.1 + 2.5);
 });
 
 test("totals, per-day rows and lists follow the chosen range", () => {

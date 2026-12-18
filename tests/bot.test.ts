@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { loadAgentTeam } from "../src/agents.ts";
-import { answer, MODEL, type ChatTurn, type MessagesClient } from "../src/bot.ts";
+import { answer, DEFAULT_MODEL, type ChatTurn, type MessagesClient } from "../src/bot.ts";
 import { FALLBACK_REPLY } from "../src/prompt.ts";
 
 type CreateParams = Parameters<MessagesClient["beta"]["messages"]["create"]>[0];
@@ -49,12 +49,31 @@ test("the router picks the agent, whose prompt and the FAQ answer the question",
   assert.deepEqual([result.kecemasan, result.maklumatTiada, result.perluStaf, result.refusal], [false, false, false, false]);
   assert.equal(requests.length, 2);
   const [router, agent] = requests as [CreateParams, CreateParams];
-  assert.equal(router.model, MODEL);
+  assert.equal(router.model, DEFAULT_MODEL);
+  assert.equal(result.model, DEFAULT_MODEL);
+  // Claude Haiku 5.5 has no server-side fallback, so none is requested.
+  assert.equal("fallbacks" in router, false);
+  // The shared rules and FAQ are one cached block for every agent; the agent's own part follows.
+  const [shared, own] = agent.system as { text: string }[];
+  assert.match(shared!.text, /Ahad: tutup/);
+  assert.doesNotMatch(shared!.text, /Kak Nina/);
+  assert.match(own!.text, /Kak Nina/);
   assert.match(JSON.stringify(router.messages), /Berapa harga\?/);
   assert.match(JSON.stringify(agent.system), /Kak Nina/);
   assert.match(JSON.stringify(agent.system), /Ahad: tutup/);
   assert.match(JSON.stringify(agent.system), /999/);
   assert.deepEqual(agent.messages, [{ role: "user", content: "Berapa harga?" }]);
+});
+
+test("models with a server-side fallback request it", async () => {
+  const { client, requests } = fakeClient(route("kak-liza"), reply("Hai"));
+  const result = await answer({ client, team, faq: FAQ, question: "Hai", model: "claude-opus-5-5" });
+  const [router, agent] = requests as [CreateParams, CreateParams];
+  assert.equal(result.model, "claude-opus-5-5");
+  for (const request of [router, agent]) {
+    assert.equal(request.model, "claude-opus-5-5");
+    assert.equal(request.fallbacks, "default");
+  }
 });
 
 test("flags from the router and the agent are returned and usage is added up", async () => {

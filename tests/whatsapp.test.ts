@@ -8,7 +8,7 @@ import { createWebhookServer, parseWebhook, validSignature, WhatsAppBot, type In
 
 const reply = (text: string): BotReply => ({
   reply: text, agentId: "kak-liza", kecemasan: false, maklumatTiada: false, perluStaf: false, refusal: false,
-  fallbackUsed: false, usage: { input: 1, output: 1, cacheRead: 0, cacheWrite: 0 },
+  fallbackUsed: false, model: "claude-haiku-5-5", usage: { input: 1, output: 1, cacheRead: 0, cacheWrite: 0 },
 });
 
 function setup(getReply?: (q: string, h: ChatTurn[]) => Promise<BotReply>) {

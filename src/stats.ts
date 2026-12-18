@@ -1,8 +1,16 @@
 import type { Agent } from "./agents.ts";
 import type { ChatRecord } from "./log.ts";
 
-/** Claude Opus 5.5 list prices, US dollars per million tokens (cache write is the 5-minute rate). */
-const PRICE_PER_MTOK = { input: 4, output: 20, cacheRead: 0.2, cacheWrite: 5 };
+interface Prices { input: number; output: number; cacheRead: number; cacheWrite: number }
+
+/** List prices, US dollars per million tokens (cache write is the 5-minute rate; Haiku's for prompts up to 100K tokens). */
+const PRICE_PER_MTOK: Record<string, Prices> = {
+  "claude-opus-5-5": { input: 4, output: 20, cacheRead: 0.2, cacheWrite: 5 },
+  "claude-sonnet-5-5": { input: 2, output: 10, cacheRead: 0.1, cacheWrite: 2.5 },
+  "claude-haiku-5-5": { input: 0.1, output: 0.5, cacheRead: 0.01, cacheWrite: 0.125 },
+};
+/** Records without a model were written when the bot always used Claude Opus 5.5; an unknown model is priced the same, to err high. */
+const FALLBACK_PRICES = PRICE_PER_MTOK["claude-opus-5-5"]!;
 const TIME_ZONE = "Asia/Kuala_Lumpur";
 const LIST_LIMIT = 25;
 
@@ -43,12 +51,13 @@ function addDays(date: string, days: number): string {
   return d.toISOString().slice(0, 10);
 }
 
-export function costUsd(usage: ChatRecord["usage"]): number {
+export function costUsd(usage: ChatRecord["usage"], model?: string): number {
+  const price = (model && PRICE_PER_MTOK[model]) || FALLBACK_PRICES;
   return (
-    (usage.input * PRICE_PER_MTOK.input +
-      usage.output * PRICE_PER_MTOK.output +
-      usage.cacheRead * PRICE_PER_MTOK.cacheRead +
-      usage.cacheWrite * PRICE_PER_MTOK.cacheWrite) /
+    (usage.input * price.input +
+      usage.output * price.output +
+      usage.cacheRead * price.cacheRead +
+      usage.cacheWrite * price.cacheWrite) /
     1_000_000
   );
 }
@@ -90,7 +99,7 @@ export function computeStats(records: ChatRecord[], agents: Agent[], range: Rang
       errors: inRange.length - answered.length,
       fallbacks: answered.filter((record) => record.fallbackUsed).length,
       avgLatencyMs: latencies.length ? Math.round(latencies.reduce((sum, ms) => sum + ms, 0) / latencies.length) : null,
-      costUsd: inRange.reduce((sum, record) => sum + costUsd(record.usage), 0),
+      costUsd: inRange.reduce((sum, record) => sum + costUsd(record.usage, record.model), 0),
     },
     perDay,
     perAgent: agents.map((agent) => {

@@ -1,8 +1,12 @@
 import type Anthropic from "@anthropic-ai/sdk";
 import { DEFAULT_AGENT_ID, findAgent, type AgentTeam } from "./agents.ts";
-import { buildAgentPrompt, buildRouterPrompt, FALLBACK_REPLY } from "./prompt.ts";
+import { buildAgentPrompt, buildRouterPrompt, buildSharedPrompt, FALLBACK_REPLY } from "./prompt.ts";
 
-export const MODEL = "claude-opus-5-5";
+/** The model the bot uses unless CLAUDE_MODEL names another. Haiku 5.5 is the low-cost choice for FAQ answers. */
+export const DEFAULT_MODEL = "claude-haiku-5-5";
+
+/** Models the API can rerun on a fallback model when they decline. Claude Haiku 5.5 has no server-side fallback. */
+const SERVER_FALLBACK = /^claude-(fable-5|opus-5|sonnet-5-5)/;
 
 /** Earlier messages replayed with each question. Older ones are forgotten. */
 const MAX_HISTORY_MESSAGES = 10;
@@ -40,6 +44,8 @@ export interface BotReply {
   refusal: boolean;
   /** A fallback model served at least one of the two requests. */
   fallbackUsed: boolean;
+  /** The model the requests were sent to, for pricing. */
+  model: string;
   usage: TokenUsage;
 }
 
@@ -49,17 +55,19 @@ export interface AnswerInput {
   faq: string;
   question: string;
   history?: ChatTurn[];
+  /** Defaults to DEFAULT_MODEL. */
+  model?: string;
 }
 
 type CreateParams = Parameters<MessagesClient["beta"]["messages"]["create"]>[0];
 type Message = Anthropic.Beta.BetaMessage;
 
-/** Settings both requests share. On a decline, the API retries on a fallback model in the same call. */
-const COMMON = {
-  model: MODEL,
-  betas: ["server-side-fallback-2026-07-01"],
-  fallbacks: "default",
-} satisfies Partial<CreateParams>;
+/** Settings both requests share. Where the model has one, a decline is retried on a fallback model in the same call. */
+function common(model: string) {
+  return SERVER_FALLBACK.test(model)
+    ? ({ model, betas: ["server-side-fallback-2026-07-01"], fallbacks: "default" } satisfies Partial<CreateParams>)
+    : ({ model } satisfies Partial<CreateParams>);
+}
 
 const ANSWER_SCHEMA = {
   type: "object",
@@ -72,12 +80,12 @@ const ANSWER_SCHEMA = {
   additionalProperties: false,
 };
 
-export async function answer({ client, team, faq, question, history = [] }: AnswerInput): Promise<BotReply> {
+export async function answer({ client, team, faq, question, history = [], model = DEFAULT_MODEL }: AnswerInput): Promise<BotReply> {
   const recent = recentHistory(history);
   const messages = recent.map((turn) => ({ role: turn.role, content: turn.text }));
   const previousAgentId = recent.findLast((turn) => turn.role === "assistant")?.agentId;
 
-  const route = await routeMessage(client, team, recent, question, previousAgentId);
+  const route = await routeMessage(client, model, team, recent, question, previousAgentId);
   const agent = findAgent(team, route.agentId);
 
   // Tell the agent who answered last, so a new agent introduces itself on a handover.
@@ -85,11 +93,15 @@ export async function answer({ client, team, faq, question, history = [] }: Answ
     ? [{ role: "system" as const, content: `Mesej sebelum ini dijawab oleh ${findAgent(team, previousAgentId).nama}.` }]
     : [];
 
+  // The shared rules and FAQ come first and are cached once for all four agents; each agent's part follows.
   const response = await create(client, {
-    ...COMMON,
+    ...common(model),
     max_tokens: 16000,
-    output_config: { effort: "low", format: { type: "json_schema", schema: ANSWER_SCHEMA } },
-    system: [{ type: "text", text: buildAgentPrompt(agent, team.sharedRules, faq), cache_control: { type: "ephemeral" } }],
+    output_config: { effort: "medium", format: { type: "json_schema", schema: ANSWER_SCHEMA } },
+    system: [
+      { type: "text", text: buildSharedPrompt(team.sharedRules, faq), cache_control: { type: "ephemeral" } },
+      { type: "text", text: buildAgentPrompt(agent), cache_control: { type: "ephemeral" } },
+    ],
     messages: [...messages, { role: "user", content: question }, ...handover],
   });
 
@@ -99,7 +111,7 @@ export async function answer({ client, team, faq, question, history = [] }: Answ
   const reply = typeof parsed?.balasan === "string" ? parsed.balasan.trim() : "";
 
   if (!reply) {
-    return { reply: FALLBACK_REPLY, agentId: agent.id, kecemasan: route.kecemasan, maklumatTiada: false, perluStaf: true, refusal: true, fallbackUsed, usage };
+    return { reply: FALLBACK_REPLY, agentId: agent.id, kecemasan: route.kecemasan, maklumatTiada: false, perluStaf: true, refusal: true, fallbackUsed, model, usage };
   }
   return {
     reply,
@@ -109,6 +121,7 @@ export async function answer({ client, team, faq, question, history = [] }: Answ
     perluStaf: parsed?.perlu_staf === true,
     refusal: false,
     fallbackUsed,
+    model,
     usage,
   };
 }
@@ -123,6 +136,7 @@ interface Route {
 /** Picks which agent answers. Falls back to the default agent if the router gives no usable answer. */
 async function routeMessage(
   client: MessagesClient,
+  model: string,
   team: AgentTeam,
   recent: ChatTurn[],
   question: string,
@@ -134,7 +148,7 @@ async function routeMessage(
     .join("\n");
 
   const response = await create(client, {
-    ...COMMON,
+    ...common(model),
     max_tokens: 4000,
     output_config: {
       effort: "low",

@@ -3,7 +3,7 @@ import { createHmac, timingSafeEqual } from "node:crypto";
 import { createServer, type IncomingMessage, type Server } from "node:http";
 import { parseArgs } from "node:util";
 import { loadAgentTeam } from "./agents.ts";
-import { answer, type BotReply, type ChatTurn } from "./bot.ts";
+import { answer, DEFAULT_MODEL, type BotReply, type ChatTurn } from "./bot.ts";
 import { loadFaq } from "./faq.ts";
 import { appendRecord, DEFAULT_LOG_PATH, type ChatRecord } from "./log.ts";
 import { FALLBACK_REPLY } from "./prompt.ts";
@@ -261,10 +261,11 @@ if (import.meta.main) {
   env("ANTHROPIC_API_KEY");
 
   const client = new Anthropic();
+  const model = process.env.CLAUDE_MODEL || DEFAULT_MODEL;
   const team = loadAgentTeam(values.agents);
   const faq = loadFaq(values.faq);
   const bot = new WhatsAppBot({
-    getReply: (question, history) => answer({ client, team, faq, question, history }),
+    getReply: (question, history) => answer({ client, team, faq, question, history, model }),
     send,
     log: (record) => appendRecord(values.log, record),
     pseudonym: (from) => createHmac("sha256", appSecret).update(from).digest("hex").slice(0, 12),

@@ -34,6 +34,12 @@ npm install
 cp .env.example .env
 ```
 
+The bot uses Claude Haiku 5.5, the low-cost model. To use another, set
+`CLAUDE_MODEL` in `.env` (for example `claude-sonnet-5-5`); the dashboard prices each
+message by the model it used. The shared rules and the FAQ are cached once for all
+four agents, so after the first message only a small part of each prompt is billed
+in full.
+
 Put your Claude API key in `.env`, then fill in `faq.md`: replace every `[ISI: ...]`
 with the clinic's real details. The bot says it doesn't know anything left unfilled.
 
