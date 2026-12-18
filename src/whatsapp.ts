@@ -4,7 +4,7 @@ import { createServer, type IncomingMessage, type Server } from "node:http";
 import { parseArgs } from "node:util";
 import { loadAgentTeam } from "./agents.ts";
 import { answer, DEFAULT_MODEL, type BotReply, type ChatTurn, type Tempahan } from "./bot.ts";
-import { bookingContext, bookingReply, fatihBooker, validBookingDate, type BookingStatus } from "./fatih.ts";
+import { appointmentUpdateText, bookingContext, bookingReply, fatihBooker, readAppointmentUpdate, validBookingDate, type AppointmentUpdate, type BookingStatus } from "./fatih.ts";
 import { loadFaq } from "./faq.ts";
 import { appendRecord, DEFAULT_LOG_PATH, type ChatRecord } from "./log.ts";
 import { FALLBACK_REPLY } from "./prompt.ts";
@@ -185,12 +185,48 @@ export interface WebhookOptions {
   verifyToken: string;
   appSecret: string;
   onMessage: (message: IncomingWhatsApp) => void;
+  /** Fatih's token: it signs its appointment updates (X-Fatih-Signature). Without it, updates are refused. */
+  fatihToken?: string;
+  onAppointment?: (update: AppointmentUpdate) => void;
+}
+
+/** Sends Fatih's news about a WhatsApp appointment request to the patient. Falls back to an approved template. */
+export async function tellPatient(
+  update: AppointmentUpdate,
+  send: (to: string, text: string) => Promise<void>,
+  sendTemplate?: (to: string, params: string[]) => Promise<void>,
+): Promise<void> {
+  const { text, short } = appointmentUpdateText(update);
+  try {
+    await send(update.phone, text);
+  } catch (error) {
+    // Outside WhatsApp's 24-hour window only an approved template can be sent.
+    if (!sendTemplate) throw error;
+    await sendTemplate(update.phone, [update.branch ?? "klinik", short]);
+  }
 }
 
 /** The webhook Meta calls: GET to verify the URL once, POST for each event. Any path ending in /webhook. */
-export function createWebhookServer({ verifyToken, appSecret, onMessage }: WebhookOptions): Server {
+export function createWebhookServer({ verifyToken, appSecret, onMessage, fatihToken, onAppointment }: WebhookOptions): Server {
   return createServer(async (req, res) => {
     const url = new URL(req.url ?? "/", "http://localhost");
+    if (url.pathname.endsWith("/fatih/appointment") && req.method === "POST") {
+      const body = await readBody(req);
+      const signature = req.headers["x-fatih-signature"] as string | undefined;
+      if (!body || !fatihToken || !onAppointment || !validSignature(body, signature, fatihToken)) {
+        res.writeHead(401).end();
+        return;
+      }
+      let update: AppointmentUpdate | null = null;
+      try {
+        update = readAppointmentUpdate(JSON.parse(body.toString("utf8")));
+      } catch {
+        update = null;
+      }
+      res.writeHead(update ? 200 : 422).end();
+      if (update) onAppointment(update);
+      return;
+    }
     if (!url.pathname.endsWith("/webhook")) {
       res.writeHead(404).end();
       return;
@@ -232,6 +268,25 @@ async function readBody(req: IncomingMessage): Promise<Buffer | null> {
   return Buffer.concat(chunks);
 }
 
+/** Sends an approved message template (for messages outside WhatsApp's 24-hour window). */
+export function graphTemplateSender(token: string, phoneNumberId: string, apiVersion: string, name: string, language: string) {
+  return async (to: string, params: string[]): Promise<void> => {
+    const response = await fetch(`https://graph.facebook.com/${apiVersion}/${phoneNumberId}/messages`, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+      body: JSON.stringify({
+        messaging_product: "whatsapp", to, type: "template",
+        template: { name, language: { code: language }, components: [{ type: "body", parameters: params.map((text) => ({ type: "text", text })) }] },
+      }),
+      signal: AbortSignal.timeout(15_000),
+    });
+    if (!response.ok) {
+      const detail = await response.text().catch(() => "");
+      throw new Error(`WhatsApp template send failed (${response.status}): ${detail.slice(0, 300)}`);
+    }
+  };
+}
+
 /** Sends a text message through the WhatsApp Cloud API. */
 export function graphSender(token: string, phoneNumberId: string, apiVersion: string) {
   return async (to: string, text: string): Promise<void> => {
@@ -266,7 +321,12 @@ if (import.meta.main) {
   };
   const appSecret = env("WHATSAPP_APP_SECRET");
   const verifyToken = env("WHATSAPP_VERIFY_TOKEN");
-  const send = graphSender(env("WHATSAPP_TOKEN"), env("WHATSAPP_PHONE_NUMBER_ID"), process.env.WHATSAPP_API_VERSION || "v23.0");
+  const apiVersion = process.env.WHATSAPP_API_VERSION || "v23.0";
+  const send = graphSender(env("WHATSAPP_TOKEN"), env("WHATSAPP_PHONE_NUMBER_ID"), apiVersion);
+  const template = process.env.WHATSAPP_TEMPLATE_APPOINTMENT;
+  const sendTemplate = template
+    ? graphTemplateSender(env("WHATSAPP_TOKEN"), env("WHATSAPP_PHONE_NUMBER_ID"), apiVersion, template, process.env.WHATSAPP_TEMPLATE_LANGUAGE || "ms")
+    : undefined;
   env("ANTHROPIC_API_KEY");
 
   const client = new Anthropic();
@@ -287,6 +347,10 @@ if (import.meta.main) {
   });
   const port = Number(process.env.PORT ?? 3002);
   const host = process.env.HOST ?? "127.0.0.1";
-  createWebhookServer({ verifyToken, appSecret, onMessage: (message) => void bot.handle(message) })
+  const onAppointment = (update: AppointmentUpdate) => {
+    tellPatient(update, send, sendTemplate).catch((error) =>
+      console.error(`Appointment ${update.appointmentId} update not sent: ${error instanceof Error ? error.message : error}`));
+  };
+  createWebhookServer({ verifyToken, appSecret, onMessage: (message) => void bot.handle(message), fatihToken: process.env.FATIH_TOKEN, onAppointment })
     .listen(port, host, () => console.log(`WhatsApp webhook: http://${host}:${port}/webhook`));
 }

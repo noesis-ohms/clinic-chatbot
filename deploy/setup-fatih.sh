@@ -22,5 +22,7 @@ bash deploy/setup-docker.sh >/dev/null
 sleep 3
 docker compose logs --tail 5 whatsapp | grep -i "booking" || true
 echo
-echo "In Laravel Cloud (Fatih) > Environment, add this line, then deploy Fatih:"
+host=$(grep '^DASHBOARD_HOST=' .env | cut -d= -f2-)
+echo "In Laravel Cloud (Fatih) > Environment, add these two lines, then deploy Fatih:"
 echo "  CHATBOT_API_TOKEN=$(grep '^FATIH_TOKEN=' .env | cut -d= -f2-)"
+echo "  CHATBOT_NOTIFY_URL=https://$host/whatsapp/fatih/appointment"

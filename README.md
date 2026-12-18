@@ -162,8 +162,16 @@ to confirm and emails the branch's staff and the doctor in charge. A number
 Fatih does not know is not booked: staff get an email to call them back. The
 bot never says an appointment is confirmed.
 
+When staff confirm or decline the request in Fatih, Fatih posts the news,
+signed with the same token, to `/whatsapp/fatih/appointment`, and the bot
+messages the patient. WhatsApp allows free text only within 24 hours of the
+patient's last message. After that the bot needs an approved template, named
+in `WHATSAPP_TEMPLATE_APPOINTMENT` (language `WHATSAPP_TEMPLATE_LANGUAGE`,
+default `ms`), whose body has two fields: the branch, then the news.
+
 Turn it on with `bash deploy/setup-fatih.sh` on the VPS. It makes a secret
-token and shows it once: put that value in Fatih as `CHATBOT_API_TOKEN`.
+token and shows it, with the address for updates: put them in Fatih as
+`CHATBOT_API_TOKEN` and `CHATBOT_NOTIFY_URL`.
 Without `FATIH_URL`, `FATIH_TOKEN` and `FATIH_BRANCH_ID`, booking stays off
 and En Razak explains how to book instead.
 

@@ -4,7 +4,8 @@ import { createHmac } from "node:crypto";
 import type { AddressInfo } from "node:net";
 import type { BotReply, ChatTurn } from "../src/bot.ts";
 import type { ChatRecord } from "../src/log.ts";
-import { createWebhookServer, parseWebhook, validSignature, WhatsAppBot, type IncomingWhatsApp } from "../src/whatsapp.ts";
+import type { AppointmentUpdate } from "../src/fatih.ts";
+import { createWebhookServer, parseWebhook, tellPatient, validSignature, WhatsAppBot, type IncomingWhatsApp } from "../src/whatsapp.ts";
 
 const reply = (text: string): BotReply => ({
   reply: text, agentId: "kak-liza", kecemasan: false, maklumatTiada: false, perluStaf: false, refusal: false,
@@ -142,4 +143,38 @@ test("a confirmed booking goes to Fatih and the patient gets the clinic's answer
   assert.equal(booked.length, 1);
   assert.match(sent[1]![1], /dari esok/);
   assert.equal(logged[1]!.tempahan, "invalid");
+});
+
+test("Fatih's signed appointment update is accepted; anything else is refused", async () => {
+  const updates: AppointmentUpdate[] = [];
+  const server = createWebhookServer({ verifyToken: "vt", appSecret: "secret", onMessage: () => {}, fatihToken: "ftok", onAppointment: (u) => updates.push(u) });
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+  const url = `http://127.0.0.1:${(server.address() as AddressInfo).port}/whatsapp/fatih/appointment`;
+  const body = JSON.stringify({ appointment_id: 7, status: "booked", phone: "60123456789", date: "2026-12-21", time: "10:30", branch: "Klinik Teratai", branch_phone: "012-600 9784" });
+  const sign = (key: string, b = body) => "sha256=" + createHmac("sha256", key).update(b).digest("hex");
+  try {
+    assert.equal((await fetch(url, { method: "POST", body, headers: { "x-fatih-signature": sign("wrong") } })).status, 401);
+    assert.equal((await fetch(url, { method: "POST", body })).status, 401);
+    const bad = JSON.stringify({ status: "maybe" });
+    assert.equal((await fetch(url, { method: "POST", body: bad, headers: { "x-fatih-signature": sign("ftok", bad) } })).status, 422);
+    assert.equal(updates.length, 0);
+    assert.equal((await fetch(url, { method: "POST", body, headers: { "x-fatih-signature": sign("ftok") } })).status, 200);
+    assert.deepEqual(updates, [{ appointmentId: 7, status: "booked", phone: "60123456789", date: "2026-12-21", time: "10:30", branch: "Klinik Teratai", branchPhone: "012-600 9784" }]);
+  } finally {
+    server.close();
+  }
+});
+
+test("the patient is told by text, or by the approved template when text is refused", async () => {
+  const update: AppointmentUpdate = { appointmentId: 7, status: "booked", phone: "60123456789", date: "2026-12-21", time: "10:30", branch: "Klinik Teratai", branchPhone: "012-600 9784" };
+  const texts: string[] = [];
+  await tellPatient(update, async (_to, t) => { texts.push(t); });
+  assert.match(texts[0]!, /Klinik Teratai sudah disahkan: Isnin.*jam 10:30.*012-600 9784/);
+
+  const templates: string[][] = [];
+  await tellPatient({ ...update, status: "declined" }, async () => { throw new Error("outside 24h"); }, async (_to, params) => { templates.push(params); });
+  assert.equal(templates[0]![0], "Klinik Teratai");
+  assert.match(templates[0]![1]!, /tidak dapat dipenuhi/);
+
+  await assert.rejects(tellPatient(update, async () => { throw new Error("outside 24h"); }));
 });
