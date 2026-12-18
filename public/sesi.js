@@ -31,6 +31,7 @@
     tindakan: ["M9 11.5l2.5 2.5L20 5.5", "M20 12v6a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h9"],
     soalan: ["M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z", "M9.6 9.2a2.5 2.5 0 1 1 3.4 2.4c-.6.3-1 .8-1 1.5v.6", "M12 17h.01"],
     jadual: ["M5.5 5.5h13a1.5 1.5 0 0 1 1.5 1.5v11.5a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 18.5V7a1.5 1.5 0 0 1 1.5-1.5z", "M4 10h16", "M8.5 3.5v4", "M15.5 3.5v4", "M8 14h3"],
+    laporan: ["M6 3.5h12v17l-2-1.3-2 1.3-2-1.3-2 1.3-2-1.3-2 1.3z", "M9 8h6", "M9 11.5h6", "M9 15h3"],
     peti: ["M20.5 11.6a8.4 8.4 0 0 1-12.3 7.5L3.5 20.5l1.4-4.5A8.4 8.4 0 1 1 20.5 11.6z"],
     latih: ["M12 3.5l1.9 4.8 4.8 1.9-4.8 1.9L12 16.9l-1.9-4.8-4.8-1.9 4.8-1.9z", "M18.5 15.5l.8 1.9 1.9.8-1.9.8-.8 1.9-.8-1.9-1.9-.8 1.9-.8z"],
     pengguna: ["M9 11.5a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7z", "M3 20a6 6 0 0 1 12 0", "M15.5 4.6a3.5 3.5 0 0 1 0 6.8", "M21 20a6 6 0 0 0-3.5-5.5"],
@@ -71,6 +72,7 @@
     { id: "jadual", label: "Jadual doktor", href: "jadual.html", active: () => page === "jadual.html" },
     { id: "latih", label: "Latih bot", href: "latih.html", active: () => page === "latih.html", perlu: "bolehLatih" },
     { id: "pengguna", label: "Pengguna", href: "akaun.html#pengguna", active: () => page === "akaun.html" && location.hash !== "#profil", perlu: "bolehAkaun" },
+    { id: "laporan", label: "Laporan kos", href: "laporan.html", active: () => page === "laporan.html", perlu: "pemilik" },
   ];
 
   const nav = document.getElementById("menu");

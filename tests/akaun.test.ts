@@ -298,3 +298,25 @@ test("password guesses sent all at once are still limited", async () => {
     await close();
   }
 });
+
+test("the monthly cost report is for the owner only, other master admins included", async () => {
+  const { base, close } = await start();
+  try {
+    const owner = cookieOf(await post(base, "/api/masuk/mula", { nama: "Farhan", username: "farhan", password: "kuat12345", kataLaluanLama: "rahsia-lama" }));
+    const admin = await invite(base, owner, "masteradmin", "kedua");
+    const manager = await invite(base, owner, "manager", "ali");
+    for (const cookie of [admin, manager]) {
+      assert.equal((await fetch(`${base}/api/laporan`, { headers: { Cookie: cookie } })).status, 403);
+      assert.equal((await fetch(`${base}/laporan.html`, { headers: { Cookie: cookie }, redirect: "manual" })).status, 302);
+    }
+    const res = await fetch(`${base}/api/laporan?caj=20`, { headers: { Cookie: owner } });
+    assert.equal(res.status, 200);
+    const laporan = await res.json();
+    assert.equal(laporan.mesej, 1);
+    assert.equal(laporan.cajPeratus, 20);
+    assert.equal(laporan.olehNama, "Farhan");
+    assert.equal((await fetch(`${base}/laporan.html`, { headers: { Cookie: owner } })).status, 200);
+  } finally {
+    await close();
+  }
+});

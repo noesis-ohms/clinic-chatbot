@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="ms">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Laporan kos · Chatbot klinik</title>
+  <link rel="stylesheet" href="rangka.css">
+  <link rel="stylesheet" href="akaun.css">
+  <link rel="stylesheet" href="laporan.css">
+  <script src="sesi.js" defer></script>
+  <script src="laporan.js" defer></script>
+</head>
+<body>
+  <div class="shell">
+    <nav class="menu" id="menu"></nav>
+    <main class="lap">
+      <header class="lap-alat">
+        <h1>Laporan kos</h1>
+        <label>Bulan <select id="bulan"></select></label>
+        <label>Caj perkhidmatan <span class="peratus"><input id="caj" type="number" min="0" max="100" step="1" value="20">%</span></label>
+        <button type="button" class="btn primary" id="cetak">Cetak / Simpan PDF</button>
+      </header>
+      <p class="msg" id="msg" role="status" hidden></p>
+
+      <article class="kertas" id="kertas" aria-label="Laporan">
+        <header class="kepala">
+          <div class="jenama">
+            <svg viewBox="0 0 24 24" width="30" height="30" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M12 20c-2.2-2.6-3.2-5-3.2-7.6S9.8 7 12 4.5c2.2 2.5 3.2 5.3 3.2 7.9S14.2 17.4 12 20z"/>
+              <path d="M12 20c-4-.3-7.4-3.2-8.3-7.6 2.6.1 4.6 1 6 2.6"/>
+              <path d="M12 20c4-.3 7.4-3.2 8.3-7.6-2.6.1-4.6 1-6 2.6"/>
+            </svg>
+            <div>
+              <strong>Chatbot Klinik Teratai</strong>
+              <small>Pembantu WhatsApp automatik</small>
+            </div>
+          </div>
+          <div class="tajuk">
+            <h2>Laporan Kos Bulanan</h2>
+            <p id="k-bulan"></p>
+          </div>
+        </header>
+
+        <dl class="meta">
+          <div><dt>Kepada</dt><dd>Klinik Teratai Al-Fatih</dd></div>
+          <div><dt>Disediakan oleh</dt><dd id="k-oleh"></dd></div>
+          <div><dt>Tarikh</dt><dd id="k-tarikh"></dd></div>
+          <div><dt>No. rujukan</dt><dd id="k-rujukan"></dd></div>
+        </dl>
+
+        <table class="jadual-kos">
+          <thead><tr><th>Perkara</th><th class="nombor">Jumlah (RM)</th></tr></thead>
+          <tbody>
+            <tr>
+              <td><b>Kos API Claude</b><small id="k-api-info"></small></td>
+              <td class="nombor" id="k-api"></td>
+            </tr>
+            <tr>
+              <td><b id="k-caj-label">Caj perkhidmatan</b><small>Penyelenggaraan, pemantauan dan sokongan chatbot</small></td>
+              <td class="nombor" id="k-caj"></td>
+            </tr>
+          </tbody>
+          <tfoot><tr><th>Jumlah tuntutan</th><th class="nombor" id="k-jumlah"></th></tr></tfoot>
+        </table>
+
+        <section class="ringkas" aria-label="Ringkasan">
+          <div><span>Balasan bot</span><b id="k-mesej"></b></div>
+          <div><span>Perbualan</span><b id="k-perbualan"></b></div>
+          <div><span>Purata setiap balasan</span><b id="k-purata"></b></div>
+        </section>
+
+        <h3>Butiran harian</h3>
+        <table class="harian">
+          <thead><tr><th>Tarikh</th><th class="nombor">Balasan</th><th class="nombor">Kos API (RM)</th></tr></thead>
+          <tbody id="k-hari"></tbody>
+        </table>
+
+        <footer class="nota" id="k-nota"></footer>
+      </article>
+    </main>
+  </div>
+</body>
+</html>

@@ -14,6 +14,7 @@ import { DEFAULT_KES_PATH, KesStore } from "./kes.ts";
 import {
   Akaun, awam, boleh, clearCookie, DEFAULT_USERS_PATH, LoginLimiter, makeSession, readSession, sessionCookie, sessionSecret, type Pengguna,
 } from "./pengguna.ts";
+import { bulanAda, CAJ_LALAI, laporanBulan } from "./laporan.ts";
 import { ambilKadar, KADAR_SETIAP_MS, loadKadar, saveKadar } from "./kadar.ts";
 import { bacaExcelRoster, gabung, loadRoster, saveRoster, segerakKlinikOS, tarikhMalaysia, type KlinikOSOptions } from "./roster.ts";
 import { computeStats, RANGES, type RangeKey } from "./stats.ts";
@@ -42,6 +43,9 @@ const STATIC_FILES: Record<string, { file: string; type: string }> = {
   "/jadual.html": { file: "jadual.html", type: "text/html; charset=utf-8" },
   "/jadual.css": { file: "jadual.css", type: "text/css; charset=utf-8" },
   "/jadual.js": { file: "jadual.js", type: "text/javascript; charset=utf-8" },
+  "/laporan.html": { file: "laporan.html", type: "text/html; charset=utf-8" },
+  "/laporan.css": { file: "laporan.css", type: "text/css; charset=utf-8" },
+  "/laporan.js": { file: "laporan.js", type: "text/javascript; charset=utf-8" },
 };
 /** Reachable before signing in. */
 const PUBLIC_FILES = new Set(["/login.html", "/login.js", "/akaun.css", "/rangka.css", "/jemput.html", "/jemput.js", "/fon/figtree.woff2"]);
@@ -465,6 +469,28 @@ export function createDashboardServer({
       return;
     }
     if (url.pathname === "/api/kadar" && req.method === "GET") return sendJson(res, 200, kadar);
+
+    // ---------- Monthly cost report: the software owner's claim ----------
+    const pemilik = !password || user.pemilik === true;
+    if ((url.pathname === "/laporan.html" || url.pathname === "/api/laporan") && !pemilik) {
+      if (url.pathname === "/api/laporan") return sendJson(res, 403, { ralat: "Hanya pemilik boleh lihat laporan kos." });
+      res.writeHead(302, { ...SECURITY_HEADERS, Location: "./" }).end();
+      return;
+    }
+    if (url.pathname === "/api/laporan" && req.method === "GET") {
+      const records = readLog();
+      const ada = bulanAda(records);
+      const semasa = tarikhMalaysia(new Date()).slice(0, 7);
+      const diminta = url.searchParams.get("bulan") ?? "";
+      const bulan = /^\d{4}-\d{2}$/.test(diminta) ? diminta : (ada[0] ?? semasa);
+      const caj = Number(url.searchParams.get("caj") ?? CAJ_LALAI);
+      const peratus = Number.isFinite(caj) && caj >= 0 && caj <= 100 ? caj : CAJ_LALAI;
+      return sendJson(res, 200, {
+        ...laporanBulan(records, bulan, kadar.myr, peratus),
+        bulanAda: ada.includes(semasa) ? ada : [semasa, ...ada],
+        kadarInfo: kadar, olehNama: user.nama, dibuat: new Date().toISOString(),
+      });
+    }
     if (url.pathname === "/api/ejen" && req.method === "GET") {
       return sendJson(res, 200, { ejen: team.agents.map((a) => ({ id: a.id, nama: a.nama, peranan: a.peranan })) });
     }
