@@ -5,21 +5,66 @@ maklumat sebenar klinik. Apa-apa yang belum diisi, bot akan kata ia tidak tahu.
 
 ## Maklumat klinik
 
-- Nama klinik: Klinik Teratai Al-Fatih
-- Alamat: [ISI: alamat penuh]
-- Telefon / WhatsApp: [ISI: nombor telefon]
-- Laman web: [ISI: laman web, jika ada]
+- Nama klinik: Klinik Teratai Al-Fatih, Skudai (sebahagian daripada Klinik Al-Fatih Johor)
+- Alamat: Ground floor, 22, Jalan Enau 15, Taman Teratai, 81300 Skudai, Johor
+- Telefon / WhatsApp: 012-600 9784
+- Laman web: https://klinikalfatihjohor.com
+- Halaman cawangan: https://klinikalfatihjohor.com/klinik-skudai-taman-teratai.html
+
+### Cawangan lain
+
+- Klinik Tropika Al-Fatih, 53, Jalan Setia Tropika 1/30, Taman Setia Tropika,
+  81200 Johor Bahru. Telefon 07-244 4224, WhatsApp 017-520 4224.
+- Harga dan maklumat dalam fail ini untuk Klinik Teratai sahaja. Untuk soalan
+  tentang Klinik Tropika, minta pesakit hubungi Klinik Tropika terus.
 
 ## Waktu operasi
 
-- Isnin hingga Jumaat: [ISI: waktu]
-- Sabtu: [ISI: waktu]
-- Ahad: [ISI: waktu atau tutup]
+- Ahad hingga Khamis, dan Sabtu: 8.30 pagi hingga 1.00 tengah hari, 2.00 petang
+  hingga 6.30 petang, dan 7.30 malam hingga 10.00 malam.
+- Jumaat: 8.30 pagi hingga 12.30 tengah hari, 2.00 petang hingga 6.30 petang,
+  dan 7.30 malam hingga 10.30 malam.
 - Cuti umum: [ISI: waktu atau tutup]
 
 ## Perkhidmatan
 
-Senarai penuh perkhidmatan ada di bahagian "Harga servis" di bawah.
+Senarai penuh perkhidmatan dan harga ada di bahagian "Harga servis" di bawah.
+Perkhidmatan utama di Klinik Teratai:
+
+- Rawatan GP dan keluarga: penyakit harian, susulan penyakit kronik.
+- FOMEMA (pemeriksaan pekerja asing). Hanya di Klinik Teratai, tiada di Klinik Tropika.
+- Kesihatan pekerjaan (OHD) dan korporat: audiometri, medical surveillance, Fit-to-Work.
+- Antenatal (pemeriksaan kandungan) dan ultrasound.
+- Pengurusan berat badan, dengan penilaian doktor dan susulan.
+- Kesihatan lelaki dan STI/STD (konsultasi sulit).
+- Vaksinasi dan pemeriksaan kesihatan (medical check-up).
+- Pembedahan kecil (ketulan, cyst, ketuat) dan sunat, selepas penilaian doktor.
+- Skim Perubatan MADANI untuk pesakit yang layak.
+- Pemeriksaan Haji dan Umrah.
+
+Sesetengah servis bergantung pada jadual doktor, stok, peralatan dan penilaian
+doktor, jadi tidak semestinya ada setiap hari.
+
+### Doktor
+
+Jadual bertugas boleh berubah mengikut cawangan dan hari. Semak slot sebelum
+datang khusus untuk doktor tertentu.
+
+- Dr Farhan Bin Zulkifli: GP, kesihatan pekerjaan (OHD), korporat, pemeriksaan
+  perubatan marin, pengurusan berat badan, suntikan lutut, pembedahan kecil, STI/STD.
+- Dr Noor Farihah Binti Asri: kesihatan wanita, antenatal, ultrasound, GP, STI/STD.
+- Dr Anwar Ashyraff Bin Abd Aziz: GP, pembedahan kecil, sunat, kesihatan lelaki,
+  pengurusan berat badan, suntikan lutut, buang cyst dan ketuat, STI/STD.
+
+### FOMEMA
+
+- Hanya di Klinik Teratai Al-Fatih, Skudai.
+- Majikan daftar pekerja dan bayar di FOMEMA Online Portal, kemudian pilih
+  Klinik Teratai Al-Fatih sebagai panel. Klinik tidak boleh memilih bagi pihak majikan.
+- Pekerja mesti bawa passport asal (bukan salinan atau kad pekerja).
+- Keputusan dipaparkan sebagai Suitable atau Unsuitable dalam portal. Lazimnya
+  sekitar 3 hingga 5 hari bekerja selepas pemeriksaan lengkap.
+- Majikan yang tidak pasti nama doktor panel boleh hubungi admin di 012-600 9784.
 
 ## Harga servis
 
@@ -880,12 +925,26 @@ Harga jualan seunit di cawangan ini, dikemas kini 11 Disember 2026. Unit dalam k
 
 ## Temujanji
 
-- Cara buat temujanji: [ISI: contohnya telefon, WhatsApp, atau walk-in]
-- Walk-in diterima: [ISI: ya atau tidak]
+- Tempah dalam talian: https://klinikalfatihjohor.com/booking.html
+  Langkah: pilih cawangan, servis, doktor, tarikh dan masa, kemudian isi nama dan
+  nombor telefon. Status tempahan ialah "menunggu pengesahan" sehingga staf
+  klinik mengesahkan slot.
+- Atau WhatsApp Klinik Teratai di 012-600 9784.
+- Jika servis yang diperlukan belum ada slot dalam talian, hubungi klinik.
+- Walk-in: rawatan GP harian biasanya boleh walk-in, tertakluk kepada keadaan klinik.
+- Ultrasound, OHD, FOMEMA, sunat, vaksin tertentu dan servis khusus lebih baik
+  ditempah dahulu supaya staf boleh semak doktor, persediaan dan slot.
+- Stok vaksin boleh ditanya melalui WhatsApp sebelum datang.
 
 ## Bayaran dan panel
 
-- Cara bayaran: [ISI: tunai, kad, e-wallet]
+- Cara bayaran: tunai, kad kredit dan kad debit di kaunter.
+- Skim Perubatan MADANI dan Medicare: untuk pesakit yang layak.
+- Pesakit panel: jangan bayar tunai dahulu. Minta kaunter semak kelayakan, had
+  manfaat, co-payment atau keperluan GL.
+- Senarai penuh panel dan carian panel: https://klinikalfatihjohor.com/panel-klinik.html
+- Syarikat yang mahu memohon panel boleh hantar maklumat syarikat, jumlah staf,
+  lokasi dan keperluan melalui borang korporat: https://klinikalfatihjohor.com/corporate.html
 
 <!-- panel:mula -->
 Panel insurans dan syarikat yang aktif, dikemas kini 11 Disember 2026:
@@ -913,8 +972,18 @@ Panel insurans dan syarikat yang aktif, dikemas kini 11 Disember 2026:
 
 ## Lokasi dan parkir
 
-[ISI: mercu tanda berdekatan dan tempat letak kereta]
+- Ground floor, 22, Jalan Enau 15, Taman Teratai, Skudai. Cari "Klinik Teratai
+  Al-Fatih" di Google Maps.
+- Dekat dengan Taman Universiti, UTM, Kangkar Pulai, Sri Pulai, Senai dan Tampoi.
+- Tempat letak kereta: [ISI: maklumat parkir]
 
 ## Soalan lain
 
-[ISI: soalan lain yang selalu ditanya, bersama jawapannya]
+- Cawangan mana patut dipilih? Ikut lokasi dan servis. FOMEMA hanya di Klinik
+  Teratai. Untuk servis lain, semak doktor atau slot dahulu.
+- Adakah program berat badan mesti guna ubat? Tidak. Ubat hanya salah satu
+  pilihan, selepas penilaian doktor jika sesuai.
+- Adakah DASS-21 satu diagnosis? Tidak. Ia alat saringan kendiri dan tidak
+  menggantikan penilaian doktor.
+- Soalan tentang simptom, ubat, kehamilan, umur atau rekod kesihatan perlu
+  dinilai oleh doktor. Tempah konsultasi.
