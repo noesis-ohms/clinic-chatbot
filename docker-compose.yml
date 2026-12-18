@@ -8,6 +8,9 @@ services:
     restart: unless-stopped
     environment:
       DASHBOARD_PASSWORD: ${DASHBOARD_PASSWORD:?run deploy/setup-docker.sh first}
+      # For the brain's suggestions (Otak bot). Without it, staff can still add lessons by hand.
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      CLAUDE_MODEL: ${CLAUDE_MODEL:-}
     volumes:
       - chatdata:/app/data
     labels:

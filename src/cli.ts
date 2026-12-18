@@ -6,6 +6,7 @@ import { findAgent, loadAgentTeam } from "./agents.ts";
 import { answer, DEFAULT_MODEL, type ChatTurn } from "./bot.ts";
 import { loadFaq, unfilledPlaceholders } from "./faq.ts";
 import { appendRecord, DEFAULT_LOG_PATH } from "./log.ts";
+import { DEFAULT_OTAK_PATH, otakReader } from "./otak.ts";
 
 // Try the bot from a terminal:
 //   npm run chat                          interactive chat
@@ -17,6 +18,7 @@ const { values, positionals } = parseArgs({
     faq: { type: "string", default: "faq.md" },
     agents: { type: "string", default: "agents" },
     log: { type: "string", default: DEFAULT_LOG_PATH },
+    otak: { type: "string", default: DEFAULT_OTAK_PATH },
     "no-log": { type: "boolean", default: false },
   },
   allowPositionals: true,
@@ -24,6 +26,7 @@ const { values, positionals } = parseArgs({
 
 const faq = loadFaq(values.faq);
 const team = loadAgentTeam(values.agents);
+const readOtak = otakReader(values.otak);
 const missing = unfilledPlaceholders(faq).length;
 if (missing > 0) {
   console.error(`Note: ${values.faq} still has ${missing} unfilled [ISI: ...] item(s). The bot will say it doesn't know those.`);
@@ -39,7 +42,7 @@ async function ask(question: string): Promise<void> {
   const started = Date.now();
   const base = { ts: new Date().toISOString(), conversationId, channel: "terminal", question, model };
   try {
-    const { tempahan: _tempahan, ...result } = await answer({ client, team, faq, question, history, model }); // no booking in the terminal
+    const { tempahan: _tempahan, ...result } = await answer({ client, team, faq, question, history, model, otak: readOtak() }); // no booking in the terminal
     history.push({ role: "user", text: question }, { role: "assistant", text: result.reply, agentId: result.agentId });
     const flags = [result.kecemasan && "kecemasan", result.perluStaf && "perlu staf", result.maklumatTiada && "tiada dalam FAQ"].filter(Boolean);
     console.log(`${findAgent(team, result.agentId).nama}: ${result.reply}${flags.length ? `\n  [${flags.join(", ")}]` : ""}\n`);

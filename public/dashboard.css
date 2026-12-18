@@ -141,3 +141,35 @@ td.msg { min-width: 220px; max-width: 420px; white-space: pre-wrap; overflow-wra
 .tooltip .tt-row { display: flex; align-items: center; gap: 8px; }
 .tooltip .tt-key { width: 12px; height: 2px; border-radius: 1px; flex: none; }
 .tooltip strong { font-variant-numeric: tabular-nums; }
+
+/* ---------- Otak bot ---------- */
+h3 { font-size: 13px; font-weight: 600; margin: 18px 0 6px; color: var(--text-secondary); }
+.otak-run { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.btn {
+  border: 1px solid var(--border); background: var(--surface-1); color: var(--text-primary); font: inherit;
+  padding: 6px 12px; border-radius: 8px; cursor: pointer;
+}
+.btn:hover { background: var(--page); }
+.btn.primary { background: var(--series-1); border-color: var(--series-1); color: #fff; }
+.btn.primary:hover { filter: brightness(1.08); }
+.btn.danger { color: var(--critical); }
+.btn:disabled { opacity: 0.5; cursor: wait; }
+.btn:focus-visible, .otak-item textarea:focus-visible, .otak-add :is(input, textarea, select):focus-visible { outline: 2px solid var(--series-1); outline-offset: 1px; }
+.otak-msg { margin: 10px 0 0; padding: 8px 12px; border-radius: 8px; border: 1px solid var(--border); background: var(--page); }
+.otak-msg.error { border-color: var(--critical); }
+.otak-list { display: flex; flex-direction: column; gap: 10px; }
+.otak-item { border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px; display: flex; flex-direction: column; gap: 6px; }
+.otak-item .tag { font-size: 12px; color: var(--text-secondary); }
+.otak-item .why { font-size: 12px; color: var(--text-secondary); }
+.otak-item label, .otak-add label { display: flex; flex-direction: column; gap: 2px; font-size: 12px; color: var(--text-secondary); }
+.otak-item :is(input, textarea), .otak-add :is(input, textarea, select) {
+  font: inherit; font-size: 14px; color: var(--text-primary); background: var(--surface-1);
+  border: 1px solid var(--axis); border-radius: 6px; padding: 6px 8px; width: 100%;
+}
+.otak-item textarea, .otak-add textarea { resize: vertical; }
+.otak-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.otak-add { margin-top: 18px; }
+.otak-add summary { cursor: pointer; font-weight: 600; }
+.otak-add form { display: flex; flex-direction: column; gap: 10px; margin-top: 10px; max-width: 560px; }
+.otak-add button { align-self: flex-start; }
+[hidden] { display: none !important; }

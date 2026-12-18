@@ -97,6 +97,16 @@ numbers, phone numbers and e-mails a patient types are masked before saving. The
 dashboard opens on this computer only. To open it on another address, set `HOST`
 and `DASHBOARD_PASSWORD` in `.env` (it refuses to start without the password).
 
+## The bot's brain (Otak bot)
+
+The bot learns from its chats, but only what staff approve.
+
+- **Suggest**: once a week (or with the **Cadang sekarang** button on the dashboard), Claude reads the last 7 days of chats and proposes lessons: answers to questions the FAQ doesn't cover, and reply-style rules. It never invents clinic facts: when it doesn't know the answer, the box is left empty for staff to fill.
+- **Approve**: each proposal has **Lulus** / **Tolak**, and its text can be edited first. Staff can also add lessons by hand.
+- **Use**: approved lessons are saved in `data/otak.json` and the bot uses them from the next message, with no deploy. They count as newer than `faq.md`, so when the two disagree the lesson wins; move lessons that stay true into `faq.md` from time to time.
+
+Suggestions need `ANTHROPIC_API_KEY` in the dashboard's environment (Docker Compose passes it on). Without it, staff can still add lessons by hand. In a terminal: `npm run chat -- --otak data/otak.json`.
+
 ## Check changes
 
 ```bash

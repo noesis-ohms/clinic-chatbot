@@ -77,6 +77,8 @@ export interface AnswerInput {
   model?: string;
   /** Set where the channel can send a booking to the clinic. Without it, booking through the chat is closed. */
   booking?: BookingContext;
+  /** Lessons staff approved on the dashboard (src/otak.ts), as prompt text. */
+  otak?: string;
 }
 
 type CreateParams = Parameters<MessagesClient["beta"]["messages"]["create"]>[0];
@@ -117,7 +119,7 @@ const ANSWER_SCHEMA = {
   additionalProperties: false,
 };
 
-export async function answer({ client, team, faq, question, history = [], model = DEFAULT_MODEL, booking }: AnswerInput): Promise<BotReply> {
+export async function answer({ client, team, faq, question, history = [], model = DEFAULT_MODEL, booking, otak = "" }: AnswerInput): Promise<BotReply> {
   const recent = recentHistory(history);
   const messages = recent.map((turn) => ({ role: turn.role, content: turn.text }));
   const previousAgentId = recent.findLast((turn) => turn.role === "assistant")?.agentId;
@@ -136,7 +138,7 @@ export async function answer({ client, team, faq, question, history = [], model 
     max_tokens: 16000,
     output_config: { effort: "medium", format: { type: "json_schema", schema: ANSWER_SCHEMA } },
     system: [
-      { type: "text", text: buildSharedPrompt(team.sharedRules, faq), cache_control: { type: "ephemeral" } },
+      { type: "text", text: buildSharedPrompt(team.sharedRules, faq, otak), cache_control: { type: "ephemeral" } },
       { type: "text", text: buildAgentPrompt(agent), cache_control: { type: "ephemeral" } },
       { type: "text", text: bookingNote(booking) },
     ],

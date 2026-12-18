@@ -7,6 +7,7 @@ import { answer, DEFAULT_MODEL, type BotReply, type ChatTurn, type Tempahan } fr
 import { appointmentUpdateText, bookingContext, bookingReply, fatihBooker, readAppointmentUpdate, validBookingDate, type AppointmentUpdate, type BookingStatus } from "./fatih.ts";
 import { loadFaq } from "./faq.ts";
 import { appendRecord, DEFAULT_LOG_PATH, type ChatRecord } from "./log.ts";
+import { DEFAULT_OTAK_PATH, otakReader } from "./otak.ts";
 import { FALLBACK_REPLY } from "./prompt.ts";
 
 // WhatsApp channel, through Meta's WhatsApp Cloud API.
@@ -309,6 +310,7 @@ if (import.meta.main) {
       faq: { type: "string", default: "faq.md" },
       agents: { type: "string", default: "agents" },
       log: { type: "string", default: DEFAULT_LOG_PATH },
+      otak: { type: "string", default: DEFAULT_OTAK_PATH },
     },
   });
   const env = (name: string): string => {
@@ -333,13 +335,14 @@ if (import.meta.main) {
   const model = process.env.CLAUDE_MODEL || DEFAULT_MODEL;
   const team = loadAgentTeam(values.agents);
   const faq = loadFaq(values.faq);
+  const readOtak = otakReader(values.otak);
   // Booking through the chat is open only when Fatih is set up (FATIH_URL, FATIH_TOKEN, FATIH_BRANCH_ID).
   const book = process.env.FATIH_URL && process.env.FATIH_TOKEN && process.env.FATIH_BRANCH_ID
     ? fatihBooker({ baseUrl: process.env.FATIH_URL, token: process.env.FATIH_TOKEN, branchId: Number(process.env.FATIH_BRANCH_ID) })
     : undefined;
   console.log(book ? "Appointment booking through Fatih: on" : "Appointment booking through Fatih: off");
   const bot = new WhatsAppBot({
-    getReply: (question, history) => answer({ client, team, faq, question, history, model, booking: book ? bookingContext() : undefined }),
+    getReply: (question, history) => answer({ client, team, faq, question, history, model, booking: book ? bookingContext() : undefined, otak: readOtak() }),
     book,
     send,
     log: (record) => appendRecord(values.log, record),
