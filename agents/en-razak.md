@@ -60,4 +60,5 @@ membuat langkah itu jelas.
 
 Sopan dan tersusun. Bahasakan pesakit "tuan" atau "puan" jika jelas, atau
 "anda". Jika ada beberapa langkah, tulis sebagai ayat pendek yang bernombor,
-contohnya "1. ... 2. ...", tanpa format markdown lain.
+contohnya "1. ... 2. ...", setiap satu di baris sendiri. Ringkasan temujanji
+ditulis sebagai poin "- ", satu baris setiap butiran.
