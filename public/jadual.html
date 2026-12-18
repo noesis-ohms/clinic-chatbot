@@ -13,47 +13,56 @@
 <body>
   <div class="shell">
     <nav class="menu" id="menu"></nav>
-    <main class="page jadual">
-      <header class="head between">
-        <div>
-          <h1>Jadual doktor</h1>
-          <p class="muted">Bot guna jadual ini bila pesakit tanya doktor mana yang bertugas.</p>
+    <main class="kal">
+      <header class="kal-bar">
+        <h1>Jadual doktor</h1>
+        <button type="button" class="btn" id="hari-ini">Hari ini</button>
+        <div class="kal-nav">
+          <button type="button" class="bulat" id="sebelum" aria-label="Sebelum">‹</button>
+          <button type="button" class="bulat" id="selepas" aria-label="Selepas">›</button>
         </div>
-        <div class="actions" id="urus" hidden>
-          <button type="button" class="btn" id="segerak" hidden>Segerak KlinikOS</button>
-          <button type="button" class="btn primary" id="pilih">Muat naik Excel</button>
-          <input type="file" id="fail" accept=".xlsx" hidden>
+        <h2 id="bulan" aria-live="polite"></h2>
+        <div class="kal-kanan">
+          <div class="toggle" role="group" aria-label="Paparan">
+            <button type="button" id="v-bulan" aria-pressed="true">Bulan</button>
+            <button type="button" id="v-senarai" aria-pressed="false">Senarai</button>
+          </div>
+          <span id="urus" hidden>
+            <button type="button" class="btn" id="segerak" hidden>Segerak KlinikOS</button>
+            <button type="button" class="btn primary" id="pilih">Muat naik Excel</button>
+            <input type="file" id="fail" accept=".xlsx" hidden>
+          </span>
         </div>
       </header>
 
+      <div class="kal-status">
+        <span class="titik" id="titik" aria-hidden="true"></span>
+        <span id="sumber"></span>
+        <span class="petunjuk"><i class="klinik"></i>Doktor klinik <i class="locum"></i>Locum</span>
+      </div>
       <p class="msg" id="msg" role="status" hidden></p>
 
-      <section class="sumber card" id="sumber" aria-label="Sumber jadual">
-        <div class="sumber-baris">
-          <span class="titik" id="titik" aria-hidden="true"></span>
-          <div>
-            <strong id="sumber-tajuk">Memuatkan…</strong>
-            <p class="muted" id="sumber-info"></p>
-          </div>
+      <section class="grid-bulan" id="grid" aria-label="Kalendar bulan">
+        <div class="hari-minggu" aria-hidden="true">
+          <span>Isn</span><span>Sel</span><span>Rab</span><span>Kha</span><span>Jum</span><span>Sab</span><span>Ahd</span>
         </div>
+        <div class="sel-sel" id="sel"></div>
       </section>
 
-      <section class="hari-ini card" id="hari-ini" hidden aria-label="Hari ini">
-        <p class="kecil">Hari ini</p>
-        <h2 id="hari-ini-tarikh"></h2>
-        <ul class="doktor" id="hari-ini-doktor"></ul>
-      </section>
-
-      <section aria-label="Jadual bulan">
-        <div class="bulan-bar">
-          <button type="button" class="btn small" id="sebelum" aria-label="Bulan sebelum">‹</button>
-          <strong id="bulan"></strong>
-          <button type="button" class="btn small" id="selepas" aria-label="Bulan selepas">›</button>
-          <span class="petunjuk"><i class="pakar"></i>Doktor klinik <i class="locum"></i>Locum</span>
-        </div>
-        <ol class="senarai" id="senarai"></ol>
-      </section>
+      <section class="agenda" id="agenda" aria-label="Senarai jadual" hidden></section>
     </main>
+  </div>
+
+  <div class="pop" id="pop" role="dialog" aria-modal="false" aria-labelledby="pop-nama" hidden>
+    <button type="button" class="tutup" id="pop-tutup" aria-label="Tutup">✕</button>
+    <div class="pop-baris">
+      <i class="pop-warna" id="pop-warna"></i>
+      <div>
+        <h3 id="pop-nama"></h3>
+        <p id="pop-masa"></p>
+      </div>
+    </div>
+    <dl id="pop-info"></dl>
   </div>
 </body>
 </html>
