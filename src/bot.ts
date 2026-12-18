@@ -182,10 +182,6 @@ export async function answer({ client, team, faq, question, history = [], model 
   const lepasPenyambut = Date.now();
   onLangkah?.({ tahap: "ejen", ejen: agent.id, nama: agent.nama });
 
-  // Tell the agent who answered last, so a new agent introduces itself on a handover.
-  const handover = previousAgentId
-    ? [{ role: "system" as const, content: `Mesej sebelum ini dijawab oleh ${findAgent(team, previousAgentId).nama}.` }]
-    : [];
 
   // The shared rules and FAQ come first and are cached once for all four agents; each agent's part follows.
   const response = await create(client, {
@@ -198,7 +194,8 @@ export async function answer({ client, team, faq, question, history = [], model 
       { type: "text", text: bookingNote(booking) },
       ...(jadual ? [{ type: "text" as const, text: jadual }] : []),
     ],
-    messages: [...messages, { role: "user", content: question }, ...handover],
+    // Every part answers as Kak Liza, so a handover is never mentioned to the patient.
+    messages: [...messages, { role: "user", content: question }],
   });
 
   const usage = addUsage(route.usage, readUsage(response));

@@ -86,7 +86,7 @@ test("flags from the router and the agent are returned and usage is added up", a
   assert.deepEqual(result.usage, { input: 200, output: 20, cacheRead: 0, cacheWrite: 0 });
 });
 
-test("history is replayed, and a new agent is told who answered before", async () => {
+test("history is replayed, with no handover note (every part is Kak Liza)", async () => {
   const { client, requests } = fakeClient(route("en-razak"), reply("ok"));
   const history: ChatTurn[] = [
     { role: "user", text: "Hai" },
@@ -99,7 +99,6 @@ test("history is replayed, and a new agent is told who answered before", async (
     { role: "user", content: "Hai" },
     { role: "assistant", content: "Hai, saya Kak Liza." },
     { role: "user", content: "Nak buat temujanji" },
-    { role: "system", content: "Mesej sebelum ini dijawab oleh Kak Liza." },
   ]);
   assert.match(JSON.stringify(requests[0]!.messages), /kak-liza/);
 });
@@ -114,7 +113,7 @@ test("only recent history is kept, starting on a user message", async () => {
 
   const sent = requests[1]!.messages;
   assert.deepEqual(sent[0], { role: "user", content: "q4" });
-  assert.deepEqual(sent.at(-2), { role: "user", content: "q9" });
+  assert.deepEqual(sent.at(-1), { role: "user", content: "q9" });
 });
 
 test("a router that declines or names an unknown agent hands the message to Kak Liza", async () => {
