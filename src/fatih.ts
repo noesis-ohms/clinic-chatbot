@@ -73,28 +73,23 @@ export function validBookingDate(tarikh: string, now: Date = new Date()): boolea
   return tarikh > today && tarikh < yearAhead;
 }
 
-const CLINIC_CONTACT = "WhatsApp atau telefon Klinik Teratai di 012-600 9784";
+const CLINIC_CONTACT = "WhatsApp 012-600 9784";
 
-/** The message the patient gets once the request has gone to the clinic (or not). */
+/** The message the patient gets once the request has gone to the clinic (or not). At most 20 words. */
 export function bookingReply(status: BookingStatus, t: Tempahan): string {
-  const when = `${dayLabel(t.tarikh)}${t.masa ? `, waktu ${t.masa}` : ""}`;
+  const when = `${dayLabel(t.tarikh)}${t.masa ? `, ${t.masa}` : ""}`;
   switch (status) {
     case "requested":
     case "duplicate":
-      return `Terima kasih. Permintaan temujanji anda untuk ${when} sudah dihantar kepada staf Klinik Teratai. ` +
-        "Temujanji belum disahkan: staf akan semak slot dan memaklumkan anda.";
+      return `Okay, permintaan untuk ${when} dah dihantar. Staf akan sahkan slot dan maklumkan anda.`;
     case "staff_followup":
-      return `Terima kasih. Permintaan anda untuk ${when} sudah dihantar kepada staf Klinik Teratai. ` +
-        "Staf akan menghubungi anda di nombor ini untuk mendaftar dan mengesahkan temujanji.";
+      return `Okay, permintaan untuk ${when} dah dihantar. Staf akan call nombor ini untuk sahkan.`;
     case "already_waiting":
-      return "Anda sudah ada satu permintaan temujanji yang sedang menunggu pengesahan staf. " +
-        `Untuk menukar tarikh, sila ${CLINIC_CONTACT}.`;
+      return `Hmm, anda dah ada satu permintaan yang menunggu pengesahan. Nak tukar tarikh? ${CLINIC_CONTACT}.`;
     case "invalid":
-      return "Maaf, tarikh itu tidak boleh ditempah melalui chat. Tarikh mesti dari esok hingga setahun lagi. " +
-        "Sila beri tarikh lain.";
+      return "Hmm, tarikh tu tak boleh ditempah. Pilih tarikh dari esok hingga setahun lagi ya.";
     case "error":
-      return `Maaf, sistem tempahan tidak dapat dihubungi sekarang. Sila ${CLINIC_CONTACT}, ` +
-        "atau tempah di https://klinikalfatihjohor.com/booking.html";
+      return `Maaf, sistem tempahan tak dapat dihubungi. Sila ${CLINIC_CONTACT} atau klinikalfatihjohor.com/booking.html`;
   }
 }
 
@@ -124,20 +119,18 @@ export function readAppointmentUpdate(body: unknown): AppointmentUpdate | null {
   return { appointmentId: b.appointment_id, status: b.status, phone: b.phone, date: b.date, time, branch: text(b.branch), branchPhone: text(b.branch_phone) };
 }
 
-/** The WhatsApp message for an update, and a short form for the approved template's second field. */
+/** The WhatsApp message for an update (at most 20 words), and a short form for the approved template's second field. */
 export function appointmentUpdateText(u: AppointmentUpdate): { text: string; short: string } {
   const when = `${dayLabel(u.date)}${u.time ? `, jam ${u.time}` : ""}`;
   const branch = u.branch ?? "klinik";
-  const call = u.branchPhone ? ` di ${u.branchPhone}` : "";
   if (u.status === "booked") {
     return {
-      text: `Temujanji anda di ${branch} sudah disahkan: ${when}. Jika tidak dapat hadir, sila maklumkan klinik${call}.`,
+      text: `Temujanji anda di ${branch} disahkan: ${when}.${u.branchPhone ? ` Tak dapat datang? Maklumkan ${u.branchPhone}.` : ""}`,
       short: `temujanji disahkan pada ${when}`,
     };
   }
   return {
-    text: `Maaf, ${branch} tidak dapat memenuhi permintaan temujanji anda untuk ${dayLabel(u.date)}. ` +
-      `Balas mesej ini untuk memilih tarikh lain, atau hubungi klinik${call}.`,
+    text: `Maaf, ${branch} tak dapat penuhi tarikh ${dayLabel(u.date)}. Balas sini untuk pilih tarikh lain ya.`,
     short: `tarikh ${dayLabel(u.date)} tidak dapat dipenuhi, sila pilih tarikh lain`,
   };
 }

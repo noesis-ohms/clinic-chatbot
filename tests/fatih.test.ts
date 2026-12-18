@@ -23,7 +23,7 @@ test("each status gets a reply that never says the appointment is confirmed", ()
     assert.ok(text.length > 20);
     assert.doesNotMatch(text, /sudah disahkan|telah disahkan/);
   }
-  assert.match(bookingReply("requested", tempahan), /Isnin.*waktu petang.*belum disahkan/);
+  assert.match(bookingReply("requested", tempahan), /Isnin.*petang.*dah dihantar.*sahkan/);
   assert.match(bookingReply("error", tempahan), /012-600 9784/);
 });
 
@@ -59,13 +59,13 @@ test("the booker sends the request to Fatih with the token and reads its answer"
   }
 });
 
-test("the bot's fixed messages stay within 50 words", () => {
+test("the bot's fixed messages stay within 20 words", () => {
   const words = (text: string) => text.split(/\s+/).length;
   for (const status of ["requested", "duplicate", "staff_followup", "already_waiting", "invalid", "error"] as const) {
-    assert.ok(words(bookingReply(status, tempahan)) <= 50, status);
+    assert.ok(words(bookingReply(status, tempahan)) <= 20, status);
   }
   for (const status of ["booked", "declined"] as const) {
     const update = { appointmentId: 1, status, phone: "60123456789", date: "2026-12-21", time: "10:30", branch: "Klinik Teratai", branchPhone: "012-600 9784" };
-    assert.ok(words(appointmentUpdateText(update).text) <= 50, status);
+    assert.ok(words(appointmentUpdateText(update).text) <= 20, status);
   }
 });

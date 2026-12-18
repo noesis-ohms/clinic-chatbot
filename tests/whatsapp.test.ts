@@ -134,7 +134,7 @@ test("a confirmed booking goes to Fatih and the patient gets the clinic's answer
 
   await bot.handle(text("m1", "ya"));
   assert.deepEqual(booked, [["60123456789", "m1", "2099-01-05"]]);
-  assert.match(sent[0]![1], /dihantar kepada staf.*belum disahkan/);
+  assert.match(sent[0]![1], /dah dihantar.*Staf akan sahkan/);
   assert.equal(logged[0]!.tempahan, "requested");
   assert.equal(JSON.stringify(logged[0]).includes("Demam"), false); // the request's details are not logged
 
@@ -169,7 +169,7 @@ test("the patient is told by text, or by the approved template when text is refu
   const update: AppointmentUpdate = { appointmentId: 7, status: "booked", phone: "60123456789", date: "2026-12-21", time: "10:30", branch: "Klinik Teratai", branchPhone: "012-600 9784" };
   const texts: string[] = [];
   await tellPatient(update, async (_to, t) => { texts.push(t); });
-  assert.match(texts[0]!, /Klinik Teratai sudah disahkan: Isnin.*jam 10:30.*012-600 9784/);
+  assert.match(texts[0]!, /Klinik Teratai disahkan: Isnin.*jam 10:30.*012-600 9784/);
 
   const templates: string[][] = [];
   await tellPatient({ ...update, status: "declined" }, async () => { throw new Error("outside 24h"); }, async (_to, params) => { templates.push(params); });
