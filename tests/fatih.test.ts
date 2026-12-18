@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { test } from "node:test";
-import { bookingContext, bookingReply, dayLabel, fatihBooker, validBookingDate } from "../src/fatih.ts";
+import { appointmentUpdateText, bookingContext, bookingReply, dayLabel, fatihBooker, validBookingDate } from "../src/fatih.ts";
 
 const tempahan = { tarikh: "2026-12-21", masa: "petang" as const, nama: "Ali", sebab: "Demam", doktor: null };
 
@@ -56,5 +56,16 @@ test("the booker sends the request to Fatih with the token and reads its answer"
   } finally {
     console.error = errors;
     server.close();
+  }
+});
+
+test("the bot's fixed messages stay within 50 words", () => {
+  const words = (text: string) => text.split(/\s+/).length;
+  for (const status of ["requested", "duplicate", "staff_followup", "already_waiting", "invalid", "error"] as const) {
+    assert.ok(words(bookingReply(status, tempahan)) <= 50, status);
+  }
+  for (const status of ["booked", "declined"] as const) {
+    const update = { appointmentId: 1, status, phone: "60123456789", date: "2026-12-21", time: "10:30", branch: "Klinik Teratai", branchPhone: "012-600 9784" };
+    assert.ok(words(appointmentUpdateText(update).text) <= 50, status);
   }
 });
