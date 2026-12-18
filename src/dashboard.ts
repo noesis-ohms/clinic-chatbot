@@ -14,6 +14,7 @@ import { DEFAULT_KES_PATH, KesStore } from "./kes.ts";
 import {
   Akaun, awam, boleh, clearCookie, DEFAULT_USERS_PATH, LoginLimiter, makeSession, readSession, sessionCookie, sessionSecret, type Pengguna,
 } from "./pengguna.ts";
+import { ambilKadar, KADAR_SETIAP_MS, loadKadar, saveKadar } from "./kadar.ts";
 import { bacaExcelRoster, gabung, loadRoster, saveRoster, segerakKlinikOS, tarikhMalaysia, type KlinikOSOptions } from "./roster.ts";
 import { computeStats, RANGES, type RangeKey } from "./stats.ts";
 
@@ -76,6 +77,8 @@ export interface DashboardOptions {
   rosterPath?: string;
   /** KlinikOS's roster feed. When set, the roster is fetched now and then every 30 minutes. */
   klinikos?: KlinikOSOptions;
+  /** Fetches the USD to RM rate for costs (src/kadar.ts). Off when null, as in tests. */
+  kadarFetch?: typeof fetch | null;
 }
 
 const ROSTER_SETIAP_MS = 30 * 60 * 1000;
@@ -133,7 +136,7 @@ export async function runSuggest(otakPath: string, suggest: () => Promise<OtakIt
 
 export function createDashboardServer({
   logPath, team, password, otakPath = DEFAULT_OTAK_PATH, suggest, inbox, dataDir = "data", baseDir = ".", latih,
-  usersPath = DEFAULT_USERS_PATH, secret, kesPath = DEFAULT_KES_PATH, rosterPath = `${dataDir}/roster.json`, klinikos,
+  usersPath = DEFAULT_USERS_PATH, secret, kesPath = DEFAULT_KES_PATH, rosterPath = `${dataDir}/roster.json`, klinikos, kadarFetch = null,
 }: DashboardOptions): Server {
   let suggesting = false;
   const paths = (name: Kandungan) => kandunganPaths(name, dataDir, baseDir);
@@ -155,6 +158,16 @@ export function createDashboardServer({
       .finally(() => { segerak.masa = new Date().toISOString(); segerak.berjalan = null; });
     return segerak.berjalan;
   };
+  // USD to RM, for the cost tile: kept on disk, refreshed every 6 hours.
+  const kadarPath = `${dataDir}/kadar.json`;
+  let kadar = loadKadar(kadarPath);
+  if (kadarFetch) {
+    const kemasKadar = () => ambilKadar(kadarFetch)
+      .then((k) => { kadar = k; saveKadar(kadarPath, k); })
+      .catch((error: unknown) => console.error(`USD/RM rate: ${error instanceof Error ? error.message : error}`));
+    if (!kadar.masa || Date.now() - Date.parse(kadar.masa) > KADAR_SETIAP_MS) setTimeout(kemasKadar, 1_000).unref();
+    setInterval(kemasKadar, KADAR_SETIAP_MS).unref();
+  }
   if (klinikos) {
     setTimeout(() => void segerakKini(), 2_000).unref();
     setInterval(() => void segerakKini(), ROSTER_SETIAP_MS).unref();
@@ -460,7 +473,7 @@ export function createDashboardServer({
       const stats = statsFor(range);
       const flagged = stats.flagged.map((row) => ({ ...row, status: kes.get(row.conversationId) }));
       res.writeHead(200, { ...SECURITY_HEADERS, "Content-Type": "application/json; charset=utf-8" });
-      res.end(JSON.stringify({ ...stats, flagged }));
+      res.end(JSON.stringify({ ...stats, flagged, kadar }));
       return;
     }
     sendFile(res, url.pathname);
@@ -530,6 +543,7 @@ if (import.meta.main) {
     klinikos: process.env.KLINIKOS_ROSTER_TOKEN
       ? { url: process.env.KLINIKOS_URL || "https://klinikosjhr.app", token: process.env.KLINIKOS_ROSTER_TOKEN }
       : undefined,
+    kadarFetch: fetch,
   });
   if (suggest) {
     // Once a week, by itself: checked every 6 hours, so a restart doesn't skip a week.

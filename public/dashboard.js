@@ -95,6 +95,14 @@ function tile(label, value, note, status, href) {
   ]);
 }
 
+/** "USD 2.91 · 1 USD = RM4.24, kadar 19 Dis" — or says the rate is an estimate. */
+function notaKadar(usd, kadar) {
+  const rate = `1 USD = RM${kadar.myr.toFixed(2)}`;
+  if (kadar.anggaran) return `USD ${usd.toFixed(2)} · ${rate} (anggaran)`;
+  const when = new Date(kadar.masa).toLocaleString("ms-MY", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit", timeZone: "Asia/Kuala_Lumpur" });
+  return `USD ${usd.toFixed(2)} · ${rate}, dikemas ${when}`;
+}
+
 function renderOverview(stats) {
   const t = stats.totals;
   $("hero-conversations").textContent = numberFormat.format(t.conversations);
@@ -107,7 +115,7 @@ function renderOverview(stats) {
       t.perluStaf > 0 ? { level: "warning", text: "Perlu disusuli" } : null, "#tindakan"),
     tile("Tiada dalam FAQ", numberFormat.format(t.maklumatTiada), "Soalan yang bot tak dapat jawab", null, "#soalan"),
     tile("Purata masa balas", latency, "Dari soalan hingga balasan"),
-    tile("Anggaran kos API", `USD ${t.costUsd.toFixed(2)}`, "Ikut harga senarai model Claude"),
+    tile("Anggaran kos API", `RM ${(t.costUsd * stats.kadar.myr).toFixed(2)}`, notaKadar(t.costUsd, stats.kadar)),
     tile("Ralat dan ditolak", numberFormat.format(t.errors + t.refusals),
       `${t.errors} ralat API, ${t.refusals} ditolak, ${t.fallbacks} guna model sandaran`),
   );
