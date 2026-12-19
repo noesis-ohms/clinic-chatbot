@@ -8,12 +8,12 @@
 }
 
 :root {
-  --r-page: #f4f6f5;
-  --r-menu: #e8eeeb;
-  --r-ink: #16221d;
-  --r-muted: #5b6a63;
-  --r-line: rgba(22, 34, 29, 0.10);
-  --r-accent: #0f7656;
+  --r-page: #f5f5fa;
+  --r-menu: #ecebf6;
+  --r-ink: #111a3a;
+  --r-muted: #5c6180;
+  --r-line: rgba(17, 26, 58, 0.10);
+  --r-accent: #6a2ee8;
   --r-pill: #ffffff;
   --r-badge: #cf4038;
   --r-font: "Figtree", system-ui, -apple-system, "Segoe UI", sans-serif;
@@ -21,13 +21,13 @@
 }
 @media (prefers-color-scheme: dark) {
   :root {
-    --r-page: #0f1513;
-    --r-menu: #151d1a;
-    --r-ink: #e6ece9;
-    --r-muted: #93a29b;
+    --r-page: #0e0f1f;
+    --r-menu: #15162b;
+    --r-ink: #e8e8f3;
+    --r-muted: #9b9db8;
     --r-line: rgba(255, 255, 255, 0.08);
-    --r-accent: #3fb88a;
-    --r-pill: #22302b;
+    --r-accent: #8a63ff;
+    --r-pill: #26264a;
     --r-badge: #e5655e;
   }
 }
@@ -78,7 +78,7 @@
 /* The white pill behind the current page. It slides when the page changes. */
 .menu-list > .menu-pill {
   position: absolute; left: 0; right: 0; top: 0; z-index: 0; border-radius: 9px; background: var(--r-pill);
-  box-shadow: 0 1px 2px rgba(22, 34, 29, 0.08); opacity: 0;
+  box-shadow: 0 1px 2px rgba(17, 26, 58, 0.08); opacity: 0;
 }
 .menu-pill.on { opacity: 1; }
 .menu-pill.ready { transition: transform 0.28s var(--r-ease), height 0.28s var(--r-ease), opacity 0.2s; }

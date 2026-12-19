@@ -1,35 +1,35 @@
 :root {
   color-scheme: light;
-  --page: #f8faf9;
-  --side: #f0f4f2;
+  --page: #f8f8fc;
+  --side: #efeff8;
   --surface-1: #ffffff;
-  --text-primary: #16221d;
-  --text-secondary: #5b6a63;
-  --border: rgba(22, 34, 29, 0.11);
-  --axis: #c3cdc8;
-  --series-1: #0f7656;
+  --text-primary: #111a3a;
+  --text-secondary: #5c6180;
+  --border: rgba(17, 26, 58, 0.11);
+  --axis: #c7c9db;
+  --series-1: #6a2ee8;
   --critical: #c8423b;
   --ok: #2c7a4b;
-  --user-bubble: #e4ece8;
-  --ink: #16221d;
+  --user-bubble: #ebe7fb;
+  --ink: #111a3a;
   --del: #fbeaea;
   --add: #e7f4ea;
 }
 @media (prefers-color-scheme: dark) {
   :root {
     color-scheme: dark;
-    --page: #111816;
-    --side: #131b18;
-    --surface-1: #1b2522;
-    --text-primary: #e6ece9;
-    --text-secondary: #93a29b;
+    --page: #0e0f1f;
+    --side: #15162b;
+    --surface-1: #1d1e38;
+    --text-primary: #e8e8f3;
+    --text-secondary: #9b9db8;
     --border: rgba(255, 255, 255, 0.10);
-    --axis: #3e4a45;
-    --series-1: #3fb88a;
+    --axis: #3f4163;
+    --series-1: #8a63ff;
     --critical: #e5655e;
     --ok: #59b27c;
-    --user-bubble: #22302b;
-    --ink: #e6ece9;
+    --user-bubble: #26264a;
+    --ink: #e8e8f3;
     --del: #3d2524;
     --add: #1f3627;
   }
@@ -53,8 +53,8 @@ h2 { font-size: 20px; margin: 0; }
 .nav-label { font-size: 12px; color: var(--text-secondary); margin: 16px 8px 2px; }
 .nav { display: flex; flex-direction: column; gap: 2px; }
 .nav button { border: 0; background: none; color: var(--text-primary); font: inherit; text-align: left; padding: 8px 10px; border-radius: 8px; cursor: pointer; display: flex; justify-content: space-between; align-items: center; }
-.nav button:hover { background: rgba(22, 34, 29, 0.06); }
-.nav button[aria-selected="true"] { background: rgba(22, 34, 29, 0.1); font-weight: 600; }
+.nav button:hover { background: rgba(17, 26, 58, 0.06); }
+.nav button[aria-selected="true"] { background: rgba(17, 26, 58, 0.1); font-weight: 600; }
 .count { background: var(--critical); color: #fff; border-radius: 10px; font-size: 12px; padding: 0 7px; font-weight: 600; }
 .side-note { font-size: 12px; color: var(--text-secondary); padding: 8px; }
 button:focus-visible, a:focus-visible, textarea:focus-visible, input:focus-visible, select:focus-visible, summary:focus-visible { outline: 2px solid var(--series-1); outline-offset: 2px; }

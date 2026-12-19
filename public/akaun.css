@@ -4,7 +4,7 @@
   --surface: #ffffff;
   --text: var(--r-ink);
   --muted: var(--r-muted);
-  --border: rgba(22, 34, 29, 0.12);
+  --border: rgba(17, 26, 58, 0.12);
   --accent: var(--r-accent);
   --danger: #c63d3d;
   --ok: #24804f;
@@ -13,7 +13,7 @@
 @media (prefers-color-scheme: dark) {
   :root {
     color-scheme: dark;
-    --surface: #18211e;
+    --surface: #1a1b33;
     --border: rgba(255, 255, 255, 0.10);
     --danger: #ec6a64;
     --ok: #57b583;
@@ -101,10 +101,10 @@ input:focus-visible, select:focus-visible, button:focus-visible, a:focus-visible
 /* ---------- Invite dialog ---------- */
 .dialog {
   border: 1px solid var(--border); border-radius: 18px; padding: 24px; width: min(460px, calc(100vw - 32px));
-  background: var(--surface); color: var(--text); box-shadow: 0 24px 60px rgba(10, 20, 16, 0.18);
+  background: var(--surface); color: var(--text); box-shadow: 0 24px 60px rgba(10, 12, 40, 0.18);
 }
 .dialog[open] { animation: r-masuk 0.28s var(--r-ease) both; }
-.dialog::backdrop { background: rgba(12, 22, 18, 0.35); animation: pudar 0.28s ease both; }
+.dialog::backdrop { background: rgba(10, 12, 40, 0.35); animation: pudar 0.28s ease both; }
 @keyframes pudar { from { opacity: 0; } }
 .dialog h2 { font-size: 19px; margin-bottom: 4px; }
 .picks { border: 0; margin: 4px 0 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }

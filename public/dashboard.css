@@ -18,7 +18,7 @@
   :root:where(:not([data-theme="light"])) .viz-root {
     color-scheme: dark;
     --page: var(--r-page);
-    --surface-1: #18211e;
+    --surface-1: #1a1b33;
     --text-primary: var(--r-ink);
     --text-secondary: var(--r-muted);
     --grid: #303030;
@@ -160,7 +160,7 @@ tr.baru { background: color-mix(in srgb, var(--r-accent) 10%, transparent); }
 tr.done td.msg { text-decoration: line-through; text-decoration-color: var(--axis); }
 .check { display: flex; flex-direction: column; gap: 2px; min-width: 110px; cursor: pointer; }
 .check-by { font-size: 12px; font-weight: 600; color: var(--text-secondary); }
-.check input { width: 16px; height: 16px; accent-color: #1f8a4c; }
+.check input { width: 16px; height: 16px; accent-color: #6a2ee8; }
 .check-note { font-size: 12px; color: var(--text-secondary); }
 .count-chip { display: block; font-size: 11px; color: var(--text-secondary); margin-top: 2px; }
 

@@ -8,15 +8,15 @@
   --line: #e4e6e7;
   --text: #111b21;
   --muted: #667781;
-  --accent: #128c5e;
+  --accent: #6a2ee8;
   --accent-text: #ffffff;
-  --wall: #efeae2;
+  --wall: #f3f2f8;
   --in: #ffffff;
-  --bot: #d9fdd3;
-  --staff: #cfe9fb;
+  --bot: #ece6ff;
+  --staff: #d3f5ef;
   --read: #34b7f1;
   --danger: #d93d3d;
-  --badge: #25a366;
+  --badge: #047f6f;
 }
 @media (prefers-color-scheme: dark) {
   :root {
@@ -29,13 +29,13 @@
     --line: #222d34;
     --text: #e9edef;
     --muted: #8696a0;
-    --accent: #21a372;
+    --accent: #8a63ff;
     --wall: #0b141a;
     --in: #202c33;
-    --bot: #005c4b;
-    --staff: #134d6e;
+    --bot: #3b2a80;
+    --staff: #0d4a44;
     --read: #53bdeb;
-    --badge: #21a372;
+    --badge: #8a63ff;
   }
 }
 
@@ -157,7 +157,7 @@ body { background: var(--page); color: var(--text); font: 14.5px/1.4 var(--r-fon
   background: var(--page); color: var(--text); box-shadow: 0 24px 60px rgba(0, 0, 0, 0.25);
 }
 .aliran[open] { display: flex; flex-direction: column; animation: r-masuk 0.25s var(--r-ease) both; }
-.aliran::backdrop { background: rgba(10, 20, 16, 0.45); }
+.aliran::backdrop { background: rgba(10, 12, 40, 0.45); }
 .aliran header { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; padding: 16px 20px; border-bottom: 1px solid var(--line); background: var(--side); }
 .aliran h2 { margin: 0; font-size: 17px; }
 .aliran header p { margin: 2px 0 0; font-size: 12.5px; color: var(--muted); }

@@ -12,7 +12,7 @@
 .kertas {
   background: #fff; color: #111a3a; border: 1px solid var(--border); border-radius: 14px; padding: 40px 44px;
   box-shadow: 0 6px 24px rgba(0, 0, 0, 0.06); animation: r-masuk 0.3s var(--r-ease) both;
-  --k-hijau: #6a2ee8; --k-teal: #05bfa6; --k-garis: #e3e8e5; --k-pudar: #5f6d66;
+  --k-hijau: #6a2ee8; --k-teal: #05bfa6; --k-garis: #e6e6f0; --k-pudar: #5c6180;
 }
 .kepala { display: flex; justify-content: space-between; align-items: flex-start; gap: 20px; padding-bottom: 20px; border-bottom: 3px solid; border-image: linear-gradient(90deg, var(--k-teal), var(--k-hijau)) 1; }
 .jenama { display: flex; gap: 12px; align-items: center; }
@@ -36,13 +36,13 @@ td small { display: block; color: var(--k-pudar); font-size: 12.5px; margin-top:
 .jadual-kos tfoot th.nombor { color: var(--k-hijau); font-size: 20px; }
 
 .ringkas { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin: 26px 0 8px; }
-.ringkas div { background: #f3f7f5; border-radius: 10px; padding: 12px 14px; display: flex; flex-direction: column; gap: 2px; }
+.ringkas div { background: #f4f3fb; border-radius: 10px; padding: 12px 14px; display: flex; flex-direction: column; gap: 2px; }
 .ringkas span { font-size: 12px; color: var(--k-pudar); }
 .ringkas b { font-size: 18px; font-variant-numeric: tabular-nums; }
 
 .kertas h3 { margin: 26px 0 6px; font-size: 14px; }
 .harian td { padding: 6px 10px; font-size: 13px; }
-.harian tr:nth-child(even) td { background: #fafbfa; }
+.harian tr:nth-child(even) td { background: #fafafd; }
 .harian .kosong td { color: var(--k-pudar); text-align: center; padding: 18px; }
 .nota { margin-top: 26px; padding-top: 14px; border-top: 1px solid var(--k-garis); font-size: 11.5px; color: var(--k-pudar); line-height: 1.55; }
 .nota p { margin: 0 0 4px; }
