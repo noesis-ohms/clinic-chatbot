@@ -101,9 +101,9 @@
       links.set(item, link);
       list.append(make("li", item.perlu ? { hidden: "" } : {}, [link]));
     }
-    const brand = make("a", { class: "menu-brand", href: "./#ringkasan", title: "catchyclinic" }, [
+    const brand = make("a", { class: "menu-brand", href: "./#ringkasan", title: "chatyclinic" }, [
       make("img", { src: "logo-mark.png", width: "30", height: "30", alt: "" }),
-      make("span", {}, [make("strong", { text: "catchyclinic" }), make("small", { text: "Klinik Teratai", id: "menu-klinik" })]),
+      make("span", {}, [make("strong", { text: "chatyclinic" }), make("small", { text: "Klinik Teratai", id: "menu-klinik" })]),
     ]);
     const foot = make("div", { class: "menu-foot" });
     const pilih = make("select", { class: "menu-cawangan", "aria-label": "Cawangan", title: "Tukar cawangan", hidden: "" });

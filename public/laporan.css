@@ -15,9 +15,10 @@
   --k-hijau: #6a2ee8; --k-teal: #05bfa6; --k-garis: #e3e8e5; --k-pudar: #5f6d66;
 }
 .kepala { display: flex; justify-content: space-between; align-items: flex-start; gap: 20px; padding-bottom: 20px; border-bottom: 3px solid; border-image: linear-gradient(90deg, var(--k-teal), var(--k-hijau)) 1; }
-.jenama { display: flex; flex-direction: column; gap: 4px; align-items: flex-start; }
-.logo-rasmi { display: block; width: 150px; height: auto; }
-.jenama small { color: var(--k-pudar); font-size: 12px; }
+.jenama { display: flex; gap: 12px; align-items: center; }
+.logo-rasmi { display: block; width: 56px; height: 56px; flex: none; }
+.jenama strong { display: block; font-size: 24px; font-weight: 750; letter-spacing: -0.02em; color: #111a3a; line-height: 1.1; }
+.jenama small { display: block; color: var(--k-pudar); font-size: 12px; }
 .tajuk { text-align: right; }
 .tajuk h2 { margin: 0; font-size: 22px; letter-spacing: -0.01em; }
 .tajuk p { margin: 2px 0 0; color: var(--k-hijau); font-weight: 600; }
