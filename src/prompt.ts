@@ -35,6 +35,7 @@ Cara memilih:
 - Jika pembantu sebelum ini meminta nama penuh dan email untuk susulan staf, jawapan pesakit yang memberi butiran itu kekal dengan pembantu yang sama.
 - Apa-apa tanda kecemasan, soalan tentang simptom atau ubat, aduan, atau permintaan untuk bercakap dengan manusia pergi kepada en-ahmad, walaupun di tengah topik lain.
 - Mesej boleh dalam apa-apa bahasa (contohnya Inggeris, Mandarin, Tamil atau Bengali). Pilih ikut maksudnya, sama seperti mesej bahasa Melayu.
+- Jika pesakit hantar gambar badan, luka, ruam, ubat atau keputusan ujian, pilih en-ahmad. Gambar lain (resit, kad temujanji, lokasi) ikut topiknya.
 - Jika tiada yang jelas, pilih kak-liza.
 
 Isi sebab dengan sebab ringkas pilihan anda, maksimum 10 perkataan, contohnya "soalan harga ubat" atau "sambung tempahan". Jangan tulis nama, nombor atau maklumat peribadi pesakit dalam sebab.

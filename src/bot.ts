@@ -120,6 +120,25 @@ export interface AnswerInput {
   jadual?: string;
   /** Told as each step starts. */
   onLangkah?: (langkah: Langkah) => void;
+  /** A picture the patient sent with this message (base64), shown to the router and the agent. */
+  gambar?: GambarInput;
+}
+
+export interface GambarInput {
+  mime: string;
+  /** Base64. */
+  data: string;
+}
+
+type ImageMime = "image/jpeg" | "image/png" | "image/gif" | "image/webp";
+
+/** The patient's last message for the API: text, or the picture and its caption. */
+function userContent(text: string, gambar: GambarInput | undefined) {
+  if (!gambar) return text;
+  return [
+    { type: "image" as const, source: { type: "base64" as const, media_type: gambar.mime as ImageMime, data: gambar.data } },
+    { type: "text" as const, text },
+  ];
 }
 
 type CreateParams = Parameters<MessagesClient["beta"]["messages"]["create"]>[0];
@@ -172,14 +191,14 @@ const ANSWER_SCHEMA = {
   additionalProperties: false,
 };
 
-export async function answer({ client, team, faq, question, history = [], model = DEFAULT_MODEL, booking, otak = "", gaya = "", jadual = "", onLangkah }: AnswerInput): Promise<BotReply> {
+export async function answer({ client, team, faq, question, history = [], model = DEFAULT_MODEL, booking, otak = "", gaya = "", jadual = "", onLangkah, gambar }: AnswerInput): Promise<BotReply> {
   const recent = recentHistory(history);
   const mula = Date.now();
   onLangkah?.({ tahap: "penyambut" });
   const messages = recent.map((turn) => ({ role: turn.role, content: turn.text }));
   const previousAgentId = recent.findLast((turn) => turn.role === "assistant")?.agentId;
 
-  const route = await routeMessage(client, model, team, recent, question, previousAgentId);
+  const route = await routeMessage(client, model, team, recent, question, previousAgentId, gambar);
   const agent = findAgent(team, route.agentId);
   const lepasPenyambut = Date.now();
   onLangkah?.({ tahap: "ejen", ejen: agent.id, nama: agent.nama });
@@ -199,7 +218,7 @@ export async function answer({ client, team, faq, question, history = [], model 
       { type: "text", text: languageNote(route.bahasa) },
     ],
     // Every part answers as Kak Liza, so a handover is never mentioned to the patient.
-    messages: [...messages, { role: "user", content: question }],
+    messages: [...messages, { role: "user", content: userContent(gambar ? `[Pesakit hantar gambar di atas]${question ? `\n${question}` : " tanpa teks."}` : question, gambar) }],
   });
 
   const usage = addUsage(route.usage, readUsage(response));
@@ -212,7 +231,7 @@ export async function answer({ client, team, faq, question, history = [], model 
       id: agent.id, nama: agent.nama, peranan: agent.peranan, ms: Date.now() - lepasPenyambut,
       bahan: [
         `Bahasa: ${route.bahasa}`,
-        "Peraturan bersama", "FAQ", ...(gaya ? ["Gaya balasan"] : []), ...(otak ? ["Otak bot"] : []), ...(jadual ? ["Jadual doktor"] : []),
+        ...(gambar ? ["Gambar pesakit"] : []), "Peraturan bersama", "FAQ", ...(gaya ? ["Gaya balasan"] : []), ...(otak ? ["Otak bot"] : []), ...(jadual ? ["Jadual doktor"] : []),
         booking ? "Tempahan dibuka" : "Tempahan ditutup", `${recent.length} mesej sebelum ini`,
       ],
     },
@@ -318,6 +337,7 @@ async function routeMessage(
   recent: ChatTurn[],
   question: string,
   previousAgentId: string | undefined,
+  gambar?: GambarInput,
 ): Promise<Route> {
   const ids = team.agents.map((agent) => agent.id);
   const transcript = recent
@@ -343,10 +363,12 @@ async function routeMessage(
     messages: [
       {
         role: "user",
-        content:
+        content: userContent(
           `<perbualan_sebelum>\n${transcript || "(tiada)"}\n</perbualan_sebelum>\n` +
           `<pembantu_semasa>${previousAgentId ?? "(tiada)"}</pembantu_semasa>\n` +
-          `<mesej_terakhir>\n${question}\n</mesej_terakhir>`,
+          `<mesej_terakhir>\n${gambar ? `[Gambar di atas]${question ? ` ${question}` : ""}` : question}\n</mesej_terakhir>`,
+          gambar,
+        ),
       },
     ],
   });

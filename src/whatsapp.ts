@@ -3,7 +3,7 @@ import { createHmac, timingSafeEqual } from "node:crypto";
 import { createServer, type IncomingMessage, type Server } from "node:http";
 import { parseArgs } from "node:util";
 import { loadAgentTeam } from "./agents.ts";
-import { answer, DEFAULT_MODEL, type BotReply, type ChatTurn, type Jejak, type Langkah, type SebabStaf, type Susulan, type Tempahan } from "./bot.ts";
+import { answer, DEFAULT_MODEL, type GambarInput, type BotReply, type ChatTurn, type Jejak, type Langkah, type SebabStaf, type Susulan, type Tempahan } from "./bot.ts";
 import { smtpMailer, staffEmail, type StaffCase } from "./emel.ts";
 import { appointmentUpdateText, bookingContext, bookingReply, fatihBooker, readAppointmentUpdate, validBookingDate, type AppointmentUpdate, type BookingStatus } from "./fatih.ts";
 import { kandunganPaths, kandunganReader } from "./kandungan.ts";
@@ -13,6 +13,7 @@ import { createInboxServer, DEFAULT_INBOX_PATH, Inbox } from "./inbox.ts";
 import { DEFAULT_OTAK_PATH, otakReader } from "./otak.ts";
 import { FALLBACK_REPLY } from "./prompt.ts";
 import { cawanganReader, laluan, UTAMA, type Cawangan } from "./cawangan.ts";
+import { graphMediaFetcher, MediaStore } from "./media.ts";
 
 // WhatsApp channel, through Meta's WhatsApp Cloud API.
 // Meta sends each patient message to the webhook; the bot answers and replies through the Graph API.
@@ -32,8 +33,11 @@ const LIMIT_REPLY =
   "Maaf, terlalu banyak mesej dalam masa singkat. Sila cuba lagi sebentar lagi atau hubungi klinik terus. / " +
   "Sorry, too many messages in a short time. Please try again later or contact the clinic directly.";
 const TEXT_ONLY_REPLY =
-  "Maaf, saya hanya boleh membaca mesej bertulis. Sila taip soalan anda. / " +
-  "Sorry, I can only read text messages. Please type your question.";
+  "Maaf, saya hanya boleh membaca mesej bertulis dan gambar. Sila taip soalan anda. / " +
+  "Sorry, I can only read text messages and pictures. Please type your question.";
+const IMAGE_FAILED_REPLY =
+  "Maaf, gambar tu tak dapat dibuka. Boleh hantar sekali lagi, atau taip soalan anda? / " +
+  "Sorry, I couldn't open that picture. Could you send it again, or type your question?";
 
 /** One incoming message from Meta's webhook payload. */
 export interface IncomingWhatsApp {
@@ -45,6 +49,10 @@ export interface IncomingWhatsApp {
   name?: string;
   /** Meta's phone number ID of the clinic number the message was sent to: it picks the branch. */
   keNombor?: string;
+  /** For a picture: Meta's media id and type. Its caption is in `text`. */
+  media?: { id: string; mime: string };
+  /** The picture itself, once fetched: base64 for Claude, and its id in the branch's MediaStore for staff. */
+  gambar?: GambarInput & { simpanId?: string };
 }
 
 /** Pulls the patients' messages out of a webhook payload. Status updates and other events are ignored. */
@@ -62,13 +70,15 @@ export function parseWebhook(payload: unknown): IncomingWhatsApp[] {
         if (typeof c.wa_id === "string" && typeof c.profile?.name === "string") names.set(c.wa_id, c.profile.name);
       }
       for (const raw of value?.messages ?? []) {
-        const message = raw as { id?: unknown; from?: unknown; type?: unknown; text?: { body?: unknown } };
+        const message = raw as { id?: unknown; from?: unknown; type?: unknown; text?: { body?: unknown }; image?: { id?: unknown; mime_type?: unknown; caption?: unknown } };
         if (typeof message.id !== "string" || typeof message.from !== "string" || typeof message.type !== "string") continue;
+        const image = message.type === "image" && typeof message.image?.id === "string" ? message.image : undefined;
         messages.push({
           id: message.id,
           from: message.from,
           type: message.type,
-          text: typeof message.text?.body === "string" ? message.text.body : undefined,
+          text: typeof message.text?.body === "string" ? message.text.body : typeof image?.caption === "string" ? image.caption : undefined,
+          ...(image ? { media: { id: image.id as string, mime: typeof image.mime_type === "string" ? image.mime_type : "" } } : {}),
           ...(names.has(message.from) ? { name: names.get(message.from) } : {}),
           ...(keNombor ? { keNombor } : {}),
         });
@@ -119,7 +129,7 @@ interface Chat {
 
 export interface WhatsAppBotOptions {
   /** Gets the bot's reply; throws when the Claude API call fails. */
-  getReply: (question: string, history: ChatTurn[], onLangkah?: (langkah: Langkah) => void) => Promise<BotReply>;
+  getReply: (question: string, history: ChatTurn[], onLangkah?: (langkah: Langkah) => void, gambar?: GambarInput) => Promise<BotReply>;
   /** Sends a text message to a WhatsApp number; a bot reply comes with how it was made. */
   send: (to: string, text: string, jejak?: Jejak) => Promise<void>;
   /** What the bot is doing for this number right now (null when done), for the dashboard. */
@@ -137,13 +147,22 @@ export interface WhatsAppBotOptions {
   now?: () => number;
 }
 
-/** Several messages from one person as one question: their texts, one per line. The newest message's id stands for them. */
+/** Several messages from one person as one question: their texts and captions, one per line, with the newest picture.
+ *  The newest message's id stands for them. */
 function combine(messages: IncomingWhatsApp[]): IncomingWhatsApp {
   const last = messages.at(-1)!;
   if (messages.length === 1) return last;
-  const texts = messages.flatMap((m) => (m.type === "text" && m.text?.trim() ? [m.text.trim()] : []));
+  const texts = messages.flatMap((m) => ((m.type === "text" || m.type === "image") && m.text?.trim() ? [m.text.trim()] : []));
   const name = messages.find((m) => m.name)?.name;
+  const withImage = messages.findLast((m) => m.type === "image");
+  if (withImage) return { ...last, type: "image", text: texts.join("\n"), media: withImage.media, gambar: withImage.gambar, ...(name ? { name } : {}) };
   return texts.length ? { ...last, type: "text", text: texts.join("\n"), ...(name ? { name } : {}) } : last;
+}
+
+/** How a message is kept in the history and the log: a picture is "[Gambar]" and its caption. */
+function asText(message: IncomingWhatsApp): string {
+  const text = message.text?.trim() ?? "";
+  return message.type === "image" ? `[Gambar]${text ? ` ${text}` : ""}` : text;
 }
 
 /** Answers patients' WhatsApp messages: keeps each chat's recent history, limits how fast one number can send. */
@@ -225,8 +244,8 @@ export class WhatsAppBot {
     const { send, log, getReply } = this.options;
     const now = this.now();
     if (this.options.paused?.(message.from)) {
-      if (message.text?.trim()) {
-        chat.history.push({ role: "user", text: message.text.trim() });
+      if (asText(message)) {
+        chat.history.push({ role: "user", text: asText(message) });
         chat.history.splice(0, Math.max(0, chat.history.length - MAX_HISTORY));
       }
       return;
@@ -242,15 +261,20 @@ export class WhatsAppBot {
     chat.recent.push(now);
     chat.limitNoticeSent = false;
 
-    const question = message.text?.trim();
-    if (message.type !== "text" || !question) {
+    const question = message.text?.trim() ?? "";
+    if (message.type === "image" && !message.gambar) {
+      await send(message.from, IMAGE_FAILED_REPLY);
+      return;
+    }
+    if (!(message.type === "text" && question) && message.type !== "image") {
       await send(message.from, TEXT_ONLY_REPLY);
       return;
     }
+    const gambar = message.gambar ? { mime: message.gambar.mime, data: message.gambar.data } : undefined;
 
-    const base = { ts: new Date(now).toISOString(), conversationId: chat.conversationId, channel: "whatsapp", question };
+    const base = { ts: new Date(now).toISOString(), conversationId: chat.conversationId, channel: "whatsapp", question: asText(message) };
     try {
-      const { tempahan, jejak, ...result } = await getReply(question, chat.history, (l) => this.options.langkah?.(message.from, l));
+      const { tempahan, jejak, ...result } = await getReply(question, chat.history, (l) => this.options.langkah?.(message.from, l), gambar);
       let status: BookingStatus | undefined;
       if (tempahan && this.options.book) {
         status = validBookingDate(tempahan.tarikh, new Date(now)) ? await this.options.book(message.from, message.id, tempahan) : "invalid";
@@ -266,7 +290,7 @@ export class WhatsAppBot {
       }
       this.options.langkah?.(message.from, null);
       await send(message.from, result.reply.slice(0, MAX_TEXT), jejak);
-      chat.history.push({ role: "user", text: question }, { role: "assistant", text: result.reply, agentId: result.agentId });
+      chat.history.push({ role: "user", text: asText(message) }, { role: "assistant", text: result.reply, agentId: result.agentId });
       chat.history.splice(0, Math.max(0, chat.history.length - MAX_HISTORY));
       const needsStaff = result.perluStaf || result.kecemasan;
       log({
@@ -473,8 +497,9 @@ if (import.meta.main) {
   const senaraiCawangan = cawanganReader(`${values.data}/cawangan.json`);
   const fatihReady = Boolean(process.env.FATIH_URL && process.env.FATIH_TOKEN);
   const template = process.env.WHATSAPP_TEMPLATE_APPOINTMENT;
+  const ambilMedia = graphMediaFetcher(token, apiVersion);
   type Cabang = {
-    cawangan: Cawangan; inbox: Inbox; bot: WhatsAppBot;
+    cawangan: Cawangan; inbox: Inbox; bot: WhatsAppBot; media: MediaStore;
     sendRaw: (to: string, text: string) => Promise<string | undefined>;
     send: (to: string, text: string, jejak?: Jejak) => Promise<void>;
     sendTemplate?: (to: string, params: string[]) => Promise<void>;
@@ -489,6 +514,8 @@ if (import.meta.main) {
     const tempat = laluan(id, values.data, ".", { log: values.log, otak: values.otak, inbox: values.inbox });
     // Everything the bot sends also goes into the inbox, so staff see the whole chat on the dashboard.
     const inbox = ada?.inbox ?? new Inbox(tempat.inbox);
+    // Patients' pictures, for staff on the dashboard: deleted after 7 days.
+    const media = ada?.media ?? new MediaStore(`${tempat.data}/media`);
     const sendRaw = graphSender(token, cawangan.waPhoneId, apiVersion);
     const send = async (to: string, text: string, jejak?: Jejak): Promise<void> => {
       try {
@@ -518,7 +545,7 @@ if (import.meta.main) {
     console.log(`${cawangan.nama}: booking through Fatih ${book ? "on" : "off"}`);
     const bot = new WhatsAppBot({
       langkah: (from, l) => inbox.langkah(from, l),
-      getReply: (question, history, onLangkah) => answer({ onLangkah,
+      getReply: (question, history, onLangkah, gambar) => answer({ onLangkah, gambar,
         client, team, faq: readFaq(), gaya: readGaya(), question, history, model, booking: book ? bookingContext() : undefined, otak: readOtak(),
         jadual: notaRoster(readRoster(), new Date(), 14, cawangan.nama),
       }),
@@ -529,7 +556,7 @@ if (import.meta.main) {
       notifyStaff: mailStaff(cawangan),
       pseudonym: (from) => createHmac("sha256", appSecret).update(from).digest("hex").slice(0, 12),
     });
-    const baru: Cabang = { cawangan, inbox, bot, sendRaw, send, sendTemplate };
+    const baru: Cabang = { cawangan, inbox, bot, media, sendRaw, send, sendTemplate };
     cabang.set(id, baru);
     return baru;
   };
@@ -558,9 +585,27 @@ if (import.meta.main) {
       console.error("A message came to a WhatsApp number no branch has: add its phone number ID on the dashboard's Cawangan page.");
       return;
     }
-    c.inbox.incoming(message);
-    void c.bot.handle(message);
+    if (message.type !== "image" || !message.media) {
+      c.inbox.incoming(message);
+      void c.bot.handle(message);
+      return;
+    }
+    // A picture is fetched from Meta first, so Claude and staff both see it. If that fails, the bot says so.
+    void ambilMedia(message.media.id)
+      .then((g) => ({ ...message, gambar: { mime: g.mime, data: g.data.toString("base64"), simpanId: c.media.simpan(g) } }))
+      .catch((error: unknown) => {
+        console.error(`WhatsApp picture not fetched: ${error instanceof Error ? error.message : error}`);
+        return message;
+      })
+      .then((m) => {
+        c.inbox.incoming(m);
+        void c.bot.handle(m);
+      });
   };
+  // Pictures are kept 7 days: cleared hourly.
+  const buangGambar = () => { for (const c of cabang.values()) c.media.buangLama(); };
+  setTimeout(buangGambar, 10_000).unref();
+  setInterval(buangGambar, 60 * 60 * 1000).unref();
   createWebhookServer({
     verifyToken, appSecret, onMessage, fatihToken: process.env.FATIH_TOKEN, onAppointment,
     onStatus: ({ id, status }) => { for (const c of cabang.values()) c.inbox.receipt(id, status); },
@@ -570,7 +615,7 @@ if (import.meta.main) {
   const inboxToken = process.env.INBOX_TOKEN;
   if (inboxToken) {
     const inboxPort = Number(process.env.INBOX_PORT ?? 3003);
-    const untukInbox = (c: Cabang) => ({ inbox: c.inbox, send: c.sendRaw, onStaffReply: (phone: string, text: string) => c.bot.noteStaffReply(phone, text) });
+    const untukInbox = (c: Cabang) => ({ inbox: c.inbox, media: c.media, send: c.sendRaw, onStaffReply: (phone: string, text: string) => c.bot.noteStaffReply(phone, text) });
     createInboxServer({
       ...untukInbox(utama), token: inboxToken,
       cawangan: (id) => { const c = cabangFor(id); return c ? untukInbox(c) : null; },

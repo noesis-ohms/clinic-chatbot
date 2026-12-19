@@ -132,6 +132,25 @@ async function forwardInbox(res: ServerResponse, inbox: DashboardOptions["inbox"
   }
 }
 
+/** A patient's picture from the inbox, passed on as it is. Only signed-in staff reach this. */
+async function forwardMedia(res: ServerResponse, inbox: { url: string; token: string } | undefined, id: string, cawangan: string): Promise<void> {
+  if (!inbox) return sendJson(res, 503, { ralat: "Peti masuk belum disambung." });
+  try {
+    const pilih = cawangan === UTAMA ? "" : `?cawangan=${encodeURIComponent(cawangan)}`;
+    const response = await fetch(`${inbox.url.replace(/\/$/, "")}/media/${id}${pilih}`, {
+      headers: { Authorization: `Bearer ${inbox.token}` },
+      signal: AbortSignal.timeout(20_000),
+    });
+    const type = response.headers.get("content-type") ?? "";
+    if (!response.ok || !/^image\/(jpeg|png|webp|gif)$/.test(type)) return sendJson(res, 404, { ralat: "Gambar tiada atau sudah dipadam." });
+    const data = Buffer.from(await response.arrayBuffer());
+    res.writeHead(200, { ...SECURITY_HEADERS, "Content-Type": type, "Content-Length": data.length });
+    res.end(data);
+  } catch {
+    sendJson(res, 502, { ralat: "Tidak dapat menghubungi bot WhatsApp." });
+  }
+}
+
 const MAX_BODY = 64 * 1024;
 const STATUS_ORDER = { cadangan: 0, lulus: 1, tolak: 2 } as const;
 
@@ -502,6 +521,8 @@ export function createDashboardServer({
     }
 
     if (url.pathname === "/api/inbox" && req.method === "GET") return forwardInbox(res, inbox, "/chats", cab.cawangan.id);
+    const mediaMatch = /^\/api\/inbox\/media\/([0-9a-f-]{36})$/.exec(url.pathname);
+    if (mediaMatch && req.method === "GET") return forwardMedia(res, inbox, mediaMatch[1]!, cab.cawangan.id);
     const inboxMatch = /^\/api\/inbox\/(\d{6,20})(?:\/(hantar|ambil|baca|tanda))?$/.exec(url.pathname);
     if (inboxMatch && !inboxMatch[2] && req.method === "GET") return forwardInbox(res, inbox, `/chats/${inboxMatch[1]}`, cab.cawangan.id);
     if (inboxMatch?.[2] && req.method === "POST") {

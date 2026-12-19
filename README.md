@@ -157,6 +157,14 @@ The dashboard's **Peti masuk WhatsApp** page lists every WhatsApp chat, with the
 - WhatsApp allows ordinary replies only within 24 hours of the patient's last message; after that the page says so and hides the box.
 - The WhatsApp service owns the chats (`data/inbox.json`, readable by its owner only; chats quiet for 60 days are dropped) and the WhatsApp key. The dashboard reaches it on port 3003, which Traefik does not route, with `INBOX_TOKEN` (made by `deploy/setup-docker.sh`).
 
+## Pictures from patients
+
+When a patient sends a picture on WhatsApp, the bot fetches it from Meta and shows it to Claude with its caption.
+The bot reads clinic papers (appointment cards, receipts, panel letters) but never diagnoses from photos of the
+body, wounds, medicine or test results: it says a doctor needs to see the patient. Staff see the picture in
+Peti masuk for 7 days; then it is deleted (`data/media/`, or the branch's own folder). The chat log keeps only
+"[Gambar]" and the caption. Voice messages, videos and documents still get a "please type" note.
+
 ## Jadual doktor (doctor roster)
 
 The bot answers "which doctor is on duty" from the roster for the next two weeks. It never guesses a day that is not on it.

@@ -3,6 +3,7 @@ import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import { dirname } from "node:path";
 import type { Jejak, Langkah } from "./bot.ts";
+import type { MediaStore } from "./media.ts";
 
 // The inbox: every WhatsApp chat (patient, bot and staff messages), so staff can read and answer from the dashboard.
 // The WhatsApp service owns it and is the only writer. The dashboard reaches it through a small internal API.
@@ -33,6 +34,8 @@ export interface InboxMessage {
   oleh?: string;
   /** For bot replies: how the reply was made (src/bot.ts). */
   jejak?: Jejak;
+  /** A patient's picture, by its id in the branch's MediaStore (kept 7 days). */
+  gambar?: string;
 }
 
 /** What the bot is doing for a chat right now, as the dashboard shows it. */
@@ -107,11 +110,14 @@ export class Inbox {
   }
 
   /** A message from a patient. Repeats of the same WhatsApp message are ignored. */
-  incoming(message: { id: string; from: string; type: string; text?: string; name?: string }): void {
+  incoming(message: { id: string; from: string; type: string; text?: string; name?: string; gambar?: { simpanId?: string } }): void {
     const chat = this.chatFor(message.from, message.name);
     if (chat.mesej.some((m) => m.waId === message.id)) return;
-    const teks = message.type === "text" ? (message.text ?? "") : (MEDIA_LABELS[message.type] ?? `[${message.type}]`);
-    this.push(chat, { id: randomUUID(), waId: message.id, dari: "pesakit", teks: teks.slice(0, MAX_TEXT), ts: this.iso() });
+    const label = MEDIA_LABELS[message.type] ?? `[${message.type}]`;
+    const teks = message.type === "text" ? (message.text ?? "") : message.type === "image" && message.text?.trim() ? `${label} ${message.text.trim()}` : label;
+    const masuk: InboxMessage = { id: randomUUID(), waId: message.id, dari: "pesakit", teks: teks.slice(0, MAX_TEXT), ts: this.iso() };
+    if (message.gambar?.simpanId) masuk.gambar = message.gambar.simpanId;
+    this.push(chat, masuk);
     chat.terakhirPesakit = this.iso();
     chat.belumBaca += 1;
     this.save();
@@ -280,12 +286,14 @@ export interface InboxServerOptions {
   inbox: Inbox;
   /** Shared with the dashboard. Without it every request is refused. */
   token: string;
+  /** Patients' pictures, served to the dashboard at GET /media/:id. */
+  media?: MediaStore;
   /** Sends a staff message through WhatsApp; returns WhatsApp's message id. */
   send: (to: string, text: string) => Promise<string | undefined>;
   /** Tells the bot what staff said, so it keeps the thread when it takes over again. */
   onStaffReply?: (phone: string, text: string) => void;
   /** Another branch's inbox, for requests with ?cawangan=<id>. Null when there is no such branch. */
-  cawangan?: (id: string) => Pick<InboxServerOptions, "inbox" | "send" | "onStaffReply"> | null;
+  cawangan?: (id: string) => Pick<InboxServerOptions, "inbox" | "send" | "onStaffReply" | "media"> | null;
 }
 
 function json(res: ServerResponse, code: number, body: unknown): void {
@@ -324,8 +332,16 @@ export function createInboxServer(options: InboxServerOptions): Server {
     const pilih = url.searchParams.get("cawangan");
     const cabang = pilih && options.cawangan ? options.cawangan(pilih) : options;
     if (!cabang) return json(res, 404, { ralat: "Cawangan ini belum ada nombor WhatsApp." });
-    const { inbox, send, onStaffReply } = cabang;
+    const { inbox, send, onStaffReply, media } = cabang;
     if (url.pathname === "/chats" && req.method === "GET") return json(res, 200, { chats: inbox.list() });
+    const mediaMatch = /^\/media\/([0-9a-f-]{36})$/.exec(url.pathname);
+    if (mediaMatch && req.method === "GET") {
+      const gambar = media?.ambil(mediaMatch[1]!);
+      if (!gambar) return json(res, 404, { ralat: "Gambar tiada atau sudah dipadam." });
+      res.writeHead(200, { "Content-Type": gambar.mime, "Content-Length": gambar.data.length, "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff" });
+      res.end(gambar.data);
+      return;
+    }
     const match = /^\/chats\/(\d{6,20})(?:\/(hantar|ambil|baca|tanda))?$/.exec(url.pathname);
     if (!match) return json(res, 404, { ralat: "Tiada." });
     const [, phone, action] = match as unknown as [string, string, string | undefined];

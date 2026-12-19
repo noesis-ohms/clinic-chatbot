@@ -214,13 +214,24 @@ function renderChat() {
     const who = m.dari === "bot" ? (m.jejak ? `Bot · ${m.jejak.ejen.nama}` : "Bot") : m.oleh ? `Staf · ${m.oleh}` : "Staf";
     nodes.push(el("div", { class: `bubble ${out ? "out" : "in"} ${m.dari}${first ? " first" : ""}` }, [
       out && first ? el("span", { class: "who", text: who }) : null,
-      el("span", { text: m.teks }),
+      m.gambar ? gambarNode(m.gambar) : null,
+      el("span", { text: m.gambar ? m.teks.replace(/^\[Gambar\] ?/, "") : m.teks }),
       aliran,
       el("span", { class: "stamp" }, [el("span", { text: timeFormat.format(new Date(m.ts)) }), out ? ticks(m.tanda) : null]),
     ]));
   }
   box.replaceChildren(...nodes);
   if (atBottom) box.scrollTop = box.scrollHeight;
+}
+
+/** A patient's picture, from the dashboard (kept 7 days). Opens full size in a new tab. */
+function gambarNode(id) {
+  const q = window.cawanganKini && window.cawanganKini !== "teratai" ? `?cawangan=${encodeURIComponent(window.cawanganKini)}` : "";
+  const src = `api/inbox/media/${id}${q}`;
+  const img = el("img", { class: "gambar", src, alt: "Gambar daripada pesakit", loading: "lazy" });
+  const link = el("a", { class: "gambar-link", href: src, target: "_blank", rel: "noopener" }, [img]);
+  img.addEventListener("error", () => link.replaceWith(el("span", { class: "gambar-tiada", text: "Gambar sudah dipadam (disimpan 7 hari sahaja)." })));
+  return link;
 }
 
 // ---------- What the bot is doing now ----------
