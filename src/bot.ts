@@ -195,6 +195,8 @@ export async function answer({ client, team, faq, question, history = [], model 
       { type: "text", text: buildAgentPrompt(agent), cache_control: { type: "ephemeral" } },
       { type: "text", text: bookingNote(booking) },
       ...(jadual ? [{ type: "text" as const, text: jadual }] : []),
+      // Last, so it wins over the Malay instructions, FAQ and earlier Malay replies.
+      { type: "text", text: languageNote(route.bahasa) },
     ],
     // Every part answers as Kak Liza, so a handover is never mentioned to the patient.
     messages: [...messages, { role: "user", content: question }],
@@ -209,6 +211,7 @@ export async function answer({ client, team, faq, question, history = [], model 
     ejen: {
       id: agent.id, nama: agent.nama, peranan: agent.peranan, ms: Date.now() - lepasPenyambut,
       bahan: [
+        `Bahasa: ${route.bahasa}`,
         "Peraturan bersama", "FAQ", ...(gaya ? ["Gaya balasan"] : []), ...(otak ? ["Otak bot"] : []), ...(jadual ? ["Jadual doktor"] : []),
         booking ? "Tempahan dibuka" : "Tempahan ditutup", `${recent.length} mesej sebelum ini`,
       ],
@@ -241,6 +244,23 @@ export async function answer({ client, team, faq, question, history = [], model 
     model,
     usage,
   };
+}
+
+const MALAY = /^(malay|melayu|bahasa (melayu|malaysia))$/i;
+
+/** The router's name for the patient's language, or Malay when it gave nothing usable. */
+export function readBahasa(value: unknown): string {
+  const text = typeof value === "string" ? value.trim().replace(/\s+/g, " ") : "";
+  return /^[\p{L} ()-]{2,40}$/u.test(text) && !MALAY.test(text) ? text : "Malay";
+}
+
+/** Tells the answering agent which language to write in. */
+function languageNote(bahasa: string): string {
+  return bahasa === "Malay"
+    ? "Bahasa balasan: Melayu."
+    : `Reply language: ${bahasa}. Write the whole \`balasan\` in ${bahasa}, even though the instructions, the FAQ and earlier replies are in Malay. ` +
+        "Translate any fixed wording or forms from the FAQ, the reply style or the lessons. Keep clinic and doctor names, addresses, phone numbers, prices, dates and times exactly as written. " +
+        "Do not use Malay words like akak, dah, tak or boleh je.";
 }
 
 /** The only agent who may send an appointment request. */
@@ -284,6 +304,8 @@ interface Route {
   kecemasan: boolean;
   /** The router's short reason for its pick. */
   sebab: string;
+  /** The language of the patient's last message, in English, e.g. "English" or "Mandarin Chinese". */
+  bahasa: string;
   fallbackUsed: boolean;
   usage: TokenUsage;
 }
@@ -311,8 +333,8 @@ async function routeMessage(
         type: "json_schema",
         schema: {
           type: "object",
-          properties: { ejen: { type: "string", enum: ids }, kecemasan: { type: "boolean" }, sebab: { type: "string" } },
-          required: ["ejen", "kecemasan", "sebab"],
+          properties: { ejen: { type: "string", enum: ids }, kecemasan: { type: "boolean" }, sebab: { type: "string" }, bahasa: { type: "string" } },
+          required: ["ejen", "kecemasan", "sebab", "bahasa"],
           additionalProperties: false,
         },
       },
@@ -332,7 +354,7 @@ async function routeMessage(
   const parsed = response.stop_reason === "refusal" ? null : parseJson(response);
   const agentId = typeof parsed?.ejen === "string" && ids.includes(parsed.ejen) ? parsed.ejen : DEFAULT_AGENT_ID;
   const sebab = typeof parsed?.sebab === "string" ? parsed.sebab.trim().slice(0, 120) : "";
-  return { agentId, kecemasan: parsed?.kecemasan === true, sebab, fallbackUsed: servedByFallback(response), usage: readUsage(response) };
+  return { agentId, kecemasan: parsed?.kecemasan === true, sebab, bahasa: readBahasa(parsed?.bahasa), fallbackUsed: servedByFallback(response), usage: readUsage(response) };
 }
 
 async function create(client: MessagesClient, params: CreateParams): Promise<Message> {

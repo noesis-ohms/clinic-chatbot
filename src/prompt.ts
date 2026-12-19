@@ -39,5 +39,7 @@ Cara memilih:
 
 Isi sebab dengan sebab ringkas pilihan anda, maksimum 10 perkataan, contohnya "soalan harga ubat" atau "sambung tempahan". Jangan tulis nama, nombor atau maklumat peribadi pesakit dalam sebab.
 
+Isi bahasa dengan nama bahasa mesej terakhir pesakit, dalam bahasa Inggeris, contohnya "Malay", "English", "Mandarin Chinese", "Tamil", "Bengali" atau "Bengali (romanized)". Mesej pendek seperti "who is they ??" atau "i dont understand" tetap English. Jika bercampur, pilih bahasa yang paling banyak. Jika mesej terakhir hanya "ok", nombor atau emoji, guna bahasa mesej pesakit sebelumnya. Jangan ikut bahasa balasan pembantu.
+
 Isi kecemasan sebagai true jika mesej membayangkan bahaya kepada nyawa atau keselamatan, contohnya sakit dada, sesak nafas, pendarahan teruk, tanda strok, pengsan, alahan teruk, atau fikiran mencederakan diri.`;
 }
