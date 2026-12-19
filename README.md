@@ -128,6 +128,17 @@ When a patient needs a person (to change or cancel an appointment, a complaint, 
 - Each new case is e-mailed to the clinic, and again when the name and e-mail arrive. The e-mail has the contact details, the kind of case and a link to the chat; never the message text or health details.
 - Turn e-mails on with `bash deploy/setup-email.sh` on the VPS: it asks for the Gmail address that sends them, its app password (typed hidden) and the address to send to (default teratai.medik@gmail.com).
 
+## Analisis chat (weekly analysis and export)
+
+Managers and up open **Analisis chat**. Once a week, for each branch, Claude reads the last 7 days of
+chats and writes why patients asked but did not book, what the clinic lacks, and what to do next week.
+The numbers (conversations, asked about appointments or prices, booked) are counted by code, not by Claude.
+Lessons it proposes go to Otak bot as suggestions: the bot uses none until staff approve them.
+"Jana sekarang" runs it at once. `ANALISIS_MODEL` picks another Claude model for it (default: `CLAUDE_MODEL`).
+
+**Eksport chat** downloads chats between two dates as CSV for Excel or Google Sheets. It has no phone
+numbers, names or e-mails, but it is still patients' messages: keep the file private.
+
 ## Latih bot (improve the bot from the dashboard)
 
 The dashboard's **Latih bot** page has four parts:

@@ -18,6 +18,7 @@ import { bulanAda, CAJ_LALAI, laporanBulan } from "./laporan.ts";
 import { ambilKadar, KADAR_SETIAP_MS, loadKadar, saveKadar } from "./kadar.ts";
 import { bacaExcelRoster, gabung, loadRoster, saveRoster, segerakKlinikOS, tarikhMalaysia, type KlinikOSOptions } from "./roster.ts";
 import { computeStats, RANGES, type RangeKey } from "./stats.ts";
+import { analisaChat, ANALISIS_SETIAP_MS, eksportCsv, loadAnalisis, mingguLepas, simpanAnalisis, type Analisis } from "./analisis.ts";
 import { cawanganReader, laluan, saveCawangan, semakCawangan, UTAMA, type Cawangan, type Laluan } from "./cawangan.ts";
 
 const PUBLIC_DIR = new URL("../public/", import.meta.url);
@@ -49,6 +50,9 @@ const STATIC_FILES: Record<string, { file: string; type: string }> = {
   "/laporan.js": { file: "laporan.js", type: "text/javascript; charset=utf-8" },
   "/cawangan.html": { file: "cawangan.html", type: "text/html; charset=utf-8" },
   "/cawangan.js": { file: "cawangan.js", type: "text/javascript; charset=utf-8" },
+  "/analisis.html": { file: "analisis.html", type: "text/html; charset=utf-8" },
+  "/analisis.css": { file: "analisis.css", type: "text/css; charset=utf-8" },
+  "/analisis.js": { file: "analisis.js", type: "text/javascript; charset=utf-8" },
   "/logo-mark.png": { file: "logo-mark.png", type: "image/png" },
   "/favicon.png": { file: "favicon.png", type: "image/png" },
 };
@@ -88,6 +92,23 @@ export interface DashboardOptions {
   klinikos?: KlinikOSOptions;
   /** Fetches the USD to RM rate for costs (src/kadar.ts). Off when null, as in tests. */
   kadarFetch?: typeof fetch | null;
+  /** The weekly chat analysis (src/analisis.ts). Missing when no Claude API key is set. */
+  analisa?: Analisa;
+}
+
+export type Analisa = (cawangan: Laluan, dari: string, hingga: string) => Promise<{ analisis: Analisis; pelajaran: OtakItem[] }>;
+
+/** Runs one analysis, sends its lessons to Otak bot as suggestions, and keeps it. */
+export async function runAnalisis(l: Laluan, analisa: Analisa, dari: string, hingga: string): Promise<Analisis> {
+  const { analisis, pelajaran } = await analisa(l, dari, hingga);
+  const otak = loadOtak(l.otak); // read after the slow call, so edits made meanwhile are kept
+  const terakhir = otak.cadanganTerakhir; // keeps Otak bot's own weekly round on its schedule
+  const hantar = addSuggestions(otak, pelajaran);
+  otak.cadanganTerakhir = terakhir;
+  saveOtak(l.otak, otak);
+  const simpan = { ...analisis, pelajaranDihantar: hantar };
+  simpanAnalisis(`${l.data}/analisis.json`, simpan);
+  return simpan;
 }
 
 const ROSTER_SETIAP_MS = 30 * 60 * 1000;
@@ -146,9 +167,10 @@ export async function runSuggest(otakPath: string, suggest: () => Promise<OtakIt
 
 export function createDashboardServer({
   logPath, team, password, otakPath = DEFAULT_OTAK_PATH, suggest, inbox, dataDir = "data", baseDir = ".", latih,
-  usersPath = DEFAULT_USERS_PATH, secret, kesPath = DEFAULT_KES_PATH, rosterPath = `${dataDir}/roster.json`, klinikos, kadarFetch = null,
+  usersPath = DEFAULT_USERS_PATH, secret, kesPath = DEFAULT_KES_PATH, rosterPath = `${dataDir}/roster.json`, klinikos, kadarFetch = null, analisa,
 }: DashboardOptions): Server {
   let suggesting = false;
+  let menganalisa = false;
   // Branches (src/cawangan.ts): each request names one with ?cawangan=<id>; without it, the main branch.
   const cawanganPath = `${dataDir}/cawangan.json`;
   const senaraiCawangan = cawanganReader(cawanganPath);
@@ -301,11 +323,11 @@ export function createDashboardServer({
       if (session.renew) res.setHeader("Set-Cookie", sessionCookie(makeSession(key, user), secure));
     }
     const needs = (perkara: "latih" | "akaun") => !boleh(user.peranan, perkara);
-    if ((url.pathname.startsWith("/api/otak") || url.pathname.startsWith("/api/kandungan") || url.pathname.startsWith("/api/latih")) && needs("latih")) {
+    if (["/api/otak", "/api/kandungan", "/api/latih", "/api/analisis", "/api/eksport"].some((p) => url.pathname.startsWith(p)) && needs("latih")) {
       return sendJson(res, 403, { ralat: "Peranan anda tidak dibenarkan mengubah bot." });
     }
     if (url.pathname.startsWith("/api/pengguna") && needs("akaun")) return sendJson(res, 403, { ralat: "Hanya master admin boleh urus akaun." });
-    if (url.pathname === "/latih.html" && needs("latih")) {
+    if ((url.pathname === "/latih.html" || url.pathname === "/analisis.html") && needs("latih")) {
       res.writeHead(302, { ...SECURITY_HEADERS, Location: "./" }).end();
       return;
     }
@@ -421,6 +443,45 @@ export function createDashboardServer({
     }
 
     // ---------- Errors dealt with ----------
+    // ---------- Chat export and weekly analysis (manager and up) ----------
+    if (url.pathname === "/api/eksport" && req.method === "GET") {
+      const dari = url.searchParams.get("dari") ?? "";
+      const hingga = url.searchParams.get("hingga") ?? "";
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(dari) || !/^\d{4}-\d{2}-\d{2}$/.test(hingga) || dari > hingga) {
+        return sendJson(res, 400, { ralat: "Pilih tarikh mula dan tarikh akhir." });
+      }
+      res.writeHead(200, {
+        ...SECURITY_HEADERS,
+        "Content-Type": "text/csv; charset=utf-8",
+        "Content-Disposition": `attachment; filename="chat-${cab.cawangan.id}-${dari}-${hingga}.csv"`,
+      });
+      res.end(eksportCsv(cab.readLog(), dari, hingga));
+      return;
+    }
+    if (url.pathname === "/api/analisis" && req.method === "GET") {
+      return sendJson(res, 200, { senarai: loadAnalisis(`${cab.laluan.data}/analisis.json`), bolehJana: Boolean(analisa), sedangJana: menganalisa, ...mingguLepas() });
+    }
+    if (url.pathname === "/api/analisis/jana" && req.method === "POST") {
+      if (!fromDashboard(req)) return sendJson(res, 403, { ralat: "Ditolak." });
+      const body = await readJson(req);
+      if (!body) return sendJson(res, 400, { ralat: "Data tidak sah." });
+      if (!analisa) return sendJson(res, 503, { ralat: "Kunci Claude API belum ditetapkan untuk dashboard." });
+      const tarikh = (v: unknown) => (typeof v === "string" && /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : null);
+      const lalai = mingguLepas();
+      const dari = tarikh(body.dari) ?? lalai.dari;
+      const hingga = tarikh(body.hingga) ?? lalai.hingga;
+      if (dari > hingga) return sendJson(res, 400, { ralat: "Tarikh mula selepas tarikh akhir." });
+      if (menganalisa) return sendJson(res, 409, { ralat: "Analisis sedang berjalan. Cuba sebentar lagi." });
+      menganalisa = true;
+      try {
+        return sendJson(res, 200, await runAnalisis(cab.laluan, analisa, dari, hingga));
+      } catch (error) {
+        console.error(`Chat analysis failed: ${error instanceof Error ? error.message : error}`);
+        return sendJson(res, 502, { ralat: "Gagal mendapatkan analisis daripada Claude. Cuba lagi nanti." });
+      } finally {
+        menganalisa = false;
+      }
+    }
     if (url.pathname === "/api/ralat/selesai" && req.method === "POST") {
       if (!boleh(user.peranan, "latih")) return sendJson(res, 403, { ralat: "Hanya pengurus dan master admin boleh tandakan ralat selesai." });
       if (!fromDashboard(req)) return sendJson(res, 403, { ralat: "Ditolak." });
@@ -636,6 +697,9 @@ if (import.meta.main) {
       otak: buildOtakPrompt(loadOtak(l.otak)), records: readRecords(l.log),
     })
     : undefined;
+  const analisa: Analisa | undefined = client
+    ? (l, dari, hingga) => analisaChat({ client, model: process.env.ANALISIS_MODEL || model, faq: faqOf(l), records: readRecords(l.log), dari, hingga })
+    : undefined;
   const inbox = process.env.INBOX_URL && process.env.INBOX_TOKEN ? { url: process.env.INBOX_URL, token: process.env.INBOX_TOKEN } : undefined;
   const server = createDashboardServer({ logPath: values.log, team, password, otakPath: values.otak, suggest, inbox, dataDir: values.data, latih,
     usersPath: `${values.data}/pengguna.json`, kesPath: `${values.data}/kes.json`,
@@ -643,6 +707,7 @@ if (import.meta.main) {
       ? { url: process.env.KLINIKOS_URL || "https://klinikosjhr.app", token: process.env.KLINIKOS_ROSTER_TOKEN }
       : undefined,
     kadarFetch: fetch,
+    analisa,
   });
   if (suggest) {
     // Once a week for each branch, by itself: checked every 6 hours, so a restart doesn't skip a week.
@@ -660,6 +725,24 @@ if (import.meta.main) {
     };
     setTimeout(weekly, 60_000).unref();
     setInterval(weekly, 6 * 60 * 60 * 1000).unref();
+  }
+  if (analisa) {
+    // The chat analysis, once a week for each branch with chats.
+    const senarai = cawanganReader(`${values.data}/cawangan.json`);
+    const mingguan = async () => {
+      for (const c of senarai()) {
+        const l = laluan(c.id, values.data, ".", { log: values.log, otak: values.otak });
+        const akhir = loadAnalisis(`${l.data}/analisis.json`)[0]?.dibuat;
+        if (akhir && Date.now() - Date.parse(akhir) < ANALISIS_SETIAP_MS) continue;
+        if (readRecords(l.log).length === 0) continue;
+        const { dari, hingga } = mingguLepas();
+        await runAnalisis(l, analisa, dari, hingga)
+          .then(() => console.log(`Analisis (${c.nama}): done`))
+          .catch((error) => console.error(`Chat analysis failed: ${error instanceof Error ? error.message : error}`));
+      }
+    };
+    setTimeout(mingguan, 90_000).unref();
+    setInterval(mingguan, 6 * 60 * 60 * 1000).unref();
   }
   server.listen(port, host, () => {
     console.log(`Dashboard: http://${host.includes(":") ? `[${host}]` : host}:${port}  (log: ${values.log})`);
