@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, unlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import sharp from "sharp";
 
 // Patients' pictures from WhatsApp: fetched from Meta once, shown to Claude with the message,
 // and kept for staff on the dashboard for 7 days only. They can hold health details: keep them private.
@@ -21,6 +22,37 @@ export interface Gambar {
 
 export function jenisGambar(mime: string): boolean {
   return mime in JENIS;
+}
+
+/** The picture's real type, from its first bytes. Meta's label can be wrong, and Claude refuses a picture whose label doesn't match. */
+export function jenisSebenar(data: Buffer): string | null {
+  if (data.length >= 3 && data[0] === 0xff && data[1] === 0xd8 && data[2] === 0xff) return "image/jpeg";
+  if (data.length >= 8 && data.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))) return "image/png";
+  if (data.length >= 6 && /^GIF8[79]a$/.test(data.subarray(0, 6).toString("latin1"))) return "image/gif";
+  if (data.length >= 12 && data.subarray(0, 4).toString("latin1") === "RIFF" && data.subarray(8, 12).toString("latin1") === "WEBP") return "image/webp";
+  return null;
+}
+
+/** Longest side, in pixels, of a picture shown to Claude. Enough to read a receipt; fewer tokens than full size. */
+export const SISI_MAKS = 1280;
+
+/** Makes a picture small enough for Claude: at most SISI_MAKS a side, as a JPEG. If it can't, the picture is kept as it is,
+ *  under its real type. Throws only if it isn't a picture Claude can read. */
+export async function kecilkan(gambar: Gambar): Promise<Gambar> {
+  const mime = jenisSebenar(gambar.data);
+  if (!mime) throw new Error("Not a picture");
+  try {
+    const data = await sharp(gambar.data, { limitInputPixels: 50_000_000 })
+      .rotate()
+      .resize({ width: SISI_MAKS, height: SISI_MAKS, fit: "inside", withoutEnlargement: true })
+      .flatten({ background: "#ffffff" })
+      .jpeg({ quality: 75, mozjpeg: true })
+      .toBuffer();
+    return { mime: "image/jpeg", data };
+  } catch (error) {
+    console.error(`Picture not made smaller, sent as it is: ${error instanceof Error ? error.message : error}`);
+    return { mime, data: gambar.data };
+  }
 }
 
 /** One folder of pictures. Names are ids this store makes, so no name from outside reaches the disk. */
@@ -85,6 +117,6 @@ export function graphMediaFetcher(token: string, apiVersion: string, fetchFn: ty
     if (!file.ok) throw new Error(`Media download failed (${file.status})`);
     const data = Buffer.from(await file.arrayBuffer());
     if (data.length > MAX_MEDIA_BYTES) throw new Error("Image too large");
-    return { mime, data };
+    return kecilkan({ mime, data });
   };
 }

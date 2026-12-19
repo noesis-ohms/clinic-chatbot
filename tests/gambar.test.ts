@@ -10,7 +10,8 @@ import { answer, type BotReply, type GambarInput, type MessagesClient } from "..
 import { createDashboardServer } from "../src/dashboard.ts";
 import { createInboxServer, Inbox } from "../src/inbox.ts";
 import type { ChatRecord } from "../src/log.ts";
-import { graphMediaFetcher, MAX_MEDIA_BYTES, MediaStore, SIMPAN_MEDIA_MS } from "../src/media.ts";
+import sharp from "sharp";
+import { graphMediaFetcher, jenisSebenar, kecilkan, MAX_MEDIA_BYTES, MediaStore, SIMPAN_MEDIA_MS, SISI_MAKS } from "../src/media.ts";
 import { parseWebhook, WhatsAppBot, type IncomingWhatsApp } from "../src/whatsapp.ts";
 
 const PNG = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==", "base64");
@@ -134,4 +135,17 @@ test("staff see the picture in Peti masuk, through the dashboard", async () => {
   } finally {
     await Promise.all([backend.close(), dash.close()]);
   }
+});
+
+test("a big picture is made small as a JPEG; its real type wins over the label; non-pictures are refused", async () => {
+  const besar = await sharp({ create: { width: 4000, height: 3000, channels: 3, background: "#c33" } }).png().toBuffer();
+  const kecil = await kecilkan({ mime: "image/jpeg", data: besar });
+  assert.equal(kecil.mime, "image/jpeg");
+  assert.equal(jenisSebenar(kecil.data), "image/jpeg");
+  const { width, height } = await sharp(kecil.data).metadata();
+  assert.equal(width, SISI_MAKS);
+  assert.equal(height, 960);
+  assert.ok(kecil.data.length < besar.length);
+  assert.equal(jenisSebenar(PNG), "image/png");
+  await assert.rejects(kecilkan({ mime: "image/jpeg", data: Buffer.from("%PDF-1.4 bukan gambar") }));
 });

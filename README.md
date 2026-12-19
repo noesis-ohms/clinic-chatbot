@@ -159,7 +159,8 @@ The dashboard's **Peti masuk WhatsApp** page lists every WhatsApp chat, with the
 
 ## Pictures from patients
 
-When a patient sends a picture on WhatsApp, the bot fetches it from Meta and shows it to Claude with its caption.
+When a patient sends a picture on WhatsApp, the bot fetches it from Meta, makes it smaller (at most 1280 pixels a side,
+as a JPEG, so it costs fewer tokens) and shows it to Claude with its caption. Its real type is read from the file itself.
 The bot reads clinic papers (appointment cards, receipts, panel letters) but never diagnoses from photos of the
 body, wounds, medicine or test results: it says a doctor needs to see the patient. Staff see the picture in
 Peti masuk for 7 days; then it is deleted (`data/media/`, or the branch's own folder). The chat log keeps only
