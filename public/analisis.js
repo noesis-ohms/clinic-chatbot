@@ -33,6 +33,8 @@ function tile(label, value, note) {
 
 function papar(a) {
   $("laporan").hidden = false;
+  $("cetak").hidden = false;
+  $("cetak-kaki").textContent = `Dicetak ${new Date().toLocaleString("ms-MY", { dateStyle: "medium", timeStyle: "short" })} · Angka dikira oleh sistem; ringkasan, sebab dan cadangan ditulis oleh AI.`;
   $("tempoh").textContent = `${tarikh(a.dari)} hingga ${tarikh(a.hingga)} · dibuat ${new Date(a.dibuat).toLocaleString("ms-MY", { dateStyle: "medium", timeStyle: "short" })}`;
   const m = a.metrik;
   const kadar = m.berminat ? `${Math.round((m.tempah / m.berminat) * 100)}% jadi tempah` : "";
@@ -81,6 +83,14 @@ async function muat() {
   const f = $("eksport");
   if (!f.dari.value) { f.dari.value = data.dari; f.hingga.value = data.hingga; }
 }
+
+$("cetak").addEventListener("click", () => window.print());
+
+// The branch's name for the printed header.
+fetch("api/cawangan", { cache: "no-store" }).then((r) => r.json()).then((d) => {
+  const kini = (d.senarai || []).find((c) => c.id === (window.cawanganKini || "teratai"));
+  if (kini) $("cetak-klinik").textContent = `Analisis chat mingguan · ${kini.nama}`;
+}).catch(() => {});
 
 $("pilih").addEventListener("change", () => papar(senarai[Number($("pilih").value)]));
 

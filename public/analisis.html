@@ -23,11 +23,19 @@
           </div>
         </header>
 
+        <div class="cetak-kepala" aria-hidden="true">
+          <img src="logo-mark.png" alt="" width="40" height="40">
+          <div>
+            <strong>chatyclinic</strong>
+            <span id="cetak-klinik">Analisis chat mingguan</span>
+          </div>
+        </div>
         <section class="card" aria-labelledby="an-tajuk">
           <div class="an-head">
             <h2 id="an-tajuk">Analisis mingguan</h2>
             <div class="an-run">
               <select id="pilih" aria-label="Pilih minggu" hidden></select>
+              <button type="button" class="btn" id="cetak" hidden>Cetak</button>
               <button type="button" class="btn primary" id="jana" hidden>Jana sekarang</button>
             </div>
           </div>
@@ -53,7 +61,8 @@
           </div>
         </section>
 
-        <section class="card" aria-labelledby="ek-tajuk">
+        <p class="cetak-kaki" id="cetak-kaki" aria-hidden="true"></p>
+        <section class="card eksport" aria-labelledby="ek-tajuk">
           <h2 id="ek-tajuk">Eksport chat</h2>
           <form class="ek-form" id="eksport">
             <label>Dari <input type="date" name="dari" required></label>
