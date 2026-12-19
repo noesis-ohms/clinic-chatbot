@@ -12,7 +12,9 @@ traefik=$(docker ps --format '{{.Names}}' | grep -m1 -i traefik || true)
 networks=$(docker inspect "$traefik" --format '{{range $k,$v := .NetworkSettings.Networks}}{{$k}} {{end}}')
 network=$(printf '%s\n' $networks | grep -m1 -i traefik || printf '%s\n' $networks | head -1)
 
-# Reuse the host name Traefik already has a certificate for, unless one is given.
+# The host name given, else the one set before (so an update keeps a domain you moved to),
+# else the one Traefik already has a certificate for.
+[ -n "${DASHBOARD_HOST:-}" ] || DASHBOARD_HOST=$(grep -m1 '^DASHBOARD_HOST=' .env 2>/dev/null | cut -d= -f2- || true)
 host="${DASHBOARD_HOST:-$(docker ps -q | xargs docker inspect --format '{{range $k,$v := .Config.Labels}}{{$v}} {{end}}' \
   | grep -o 'Host(`[^`]*`)' | grep -v '\${' | head -1 | sed 's/Host(`\(.*\)`)/\1/')}"
 [ -n "$host" ] || { echo "Could not find a host name. Run again with DASHBOARD_HOST=your.domain"; exit 1; }
