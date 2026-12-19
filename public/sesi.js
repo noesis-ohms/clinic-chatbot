@@ -7,9 +7,17 @@
   const toLogin = () => {
     location.href = `login.html${page && page !== "login.html" ? `?ke=${encodeURIComponent(page + location.hash)}` : ""}`;
   };
+  // The branch staff are looking at (Teratai, Tropika...): every api/ call carries it, so each page shows that branch.
+  const UTAMA = "teratai";
+  const cawangan = localStorage.getItem("cawangan") || UTAMA;
+  window.cawanganKini = cawangan;
+  const denganCawangan = (input) => {
+    if (typeof input !== "string" || !input.startsWith("api/") || cawangan === UTAMA) return input;
+    return `${input}${input.includes("?") ? "&" : "?"}cawangan=${encodeURIComponent(cawangan)}`;
+  };
   const realFetch = window.fetch.bind(window);
   window.fetch = async (input, init) => {
-    const response = await realFetch(input, init);
+    const response = await realFetch(denganCawangan(input), init);
     if (response.status === 401 && String(input).startsWith("api/")) toLogin();
     return response;
   };
@@ -36,6 +44,7 @@
     latih: ["M12 3.5l1.9 4.8 4.8 1.9-4.8 1.9L12 16.9l-1.9-4.8-4.8-1.9 4.8-1.9z", "M18.5 15.5l.8 1.9 1.9.8-1.9.8-.8 1.9-.8-1.9-1.9-.8 1.9-.8z"],
     pengguna: ["M9 11.5a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7z", "M3 20a6 6 0 0 1 12 0", "M15.5 4.6a3.5 3.5 0 0 1 0 6.8", "M21 20a6 6 0 0 0-3.5-5.5"],
     keluar: ["M14 4h4a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-4", "M9.5 16.5 5 12l4.5-4.5", "M5 12h10"],
+    cawangan: ["M4 20.5h16", "M6 20.5V8.5l6-4 6 4v12", "M10 20.5v-4.5h4v4.5", "M9.5 11h.01", "M14.5 11h.01"],
     teratai: ["M12 20c-2.2-2.6-3.2-5-3.2-7.6S9.8 7 12 4.5c2.2 2.5 3.2 5.3 3.2 7.9S14.2 17.4 12 20z", "M12 20c-4-.3-7.4-3.2-8.3-7.6 2.6.1 4.6 1 6 2.6", "M12 20c4-.3 7.4-3.2 8.3-7.6-2.6.1-4.6 1-6 2.6"],
   };
   function icon(name, size = 20) {
@@ -71,6 +80,7 @@
     { id: "peti", label: "Peti masuk", href: "peti-masuk.html", active: () => page === "peti-masuk.html" },
     { id: "jadual", label: "Jadual doktor", href: "jadual.html", active: () => page === "jadual.html" },
     { id: "latih", label: "Latih bot", href: "latih.html", active: () => page === "latih.html", perlu: "bolehLatih" },
+    { id: "cawangan", label: "Cawangan", href: "cawangan.html", active: () => page === "cawangan.html", perlu: "bolehAkaun" },
     { id: "pengguna", label: "Pengguna", href: "akaun.html#pengguna", active: () => page === "akaun.html" && location.hash !== "#profil", perlu: "bolehAkaun" },
     { id: "laporan", label: "Laporan kos", href: "laporan.html", active: () => page === "laporan.html", perlu: "pemilik" },
   ];
@@ -93,10 +103,37 @@
       list.append(make("li", item.perlu ? { hidden: "" } : {}, [link]));
     }
     const brand = make("a", { class: "menu-brand", href: "./#ringkasan", title: "Chatbot klinik" }, [
-      icon("teratai", 26), make("span", {}, [make("strong", { text: "Chatbot klinik" }), make("small", { text: "Klinik Teratai" })]),
+      icon("teratai", 26), make("span", {}, [make("strong", { text: "Chatbot klinik" }), make("small", { text: "Klinik Teratai", id: "menu-klinik" })]),
     ]);
     const foot = make("div", { class: "menu-foot" });
-    nav.replaceChildren(brand, list, foot);
+    const pilih = make("select", { class: "menu-cawangan", "aria-label": "Cawangan", title: "Tukar cawangan", hidden: "" });
+    nav.replaceChildren(brand, pilih, list, foot);
+
+    // Branch switcher: shown when there is more than one branch.
+    const pendek = (nama) => nama.replace(/klinik|al-fatih|fatih|setia/gi, " ").replace(/\s+/g, " ").trim() || nama;
+    realFetch("api/cawangan", { cache: "no-store" }).then((r) => (r.ok ? r.json() : null)).then((data) => {
+      if (!data) return;
+      const senarai = data.senarai ?? [];
+      const kini = senarai.find((c) => c.id === cawangan);
+      if (!kini) {
+        // A branch that was removed: back to the main one.
+        localStorage.removeItem("cawangan");
+        if (cawangan !== UTAMA) location.reload();
+        return;
+      }
+      window.namaCawangan = kini.nama;
+      document.getElementById("menu-klinik").textContent = pendek(kini.nama);
+      document.dispatchEvent(new CustomEvent("cawangan", { detail: kini }));
+      if (senarai.length < 2) return;
+      pilih.replaceChildren(...senarai.map((c) => make("option", { value: c.id, text: pendek(c.nama) })));
+      pilih.value = cawangan;
+      pilih.hidden = false;
+      pilih.addEventListener("change", () => {
+        if (pilih.value === UTAMA) localStorage.removeItem("cawangan");
+        else localStorage.setItem("cawangan", pilih.value);
+        location.reload();
+      });
+    }).catch(() => {});
 
     // Marks the current page; the pill slides to it.
     const place = () => {
@@ -146,7 +183,7 @@
     const badge = document.getElementById("menu-badge");
     if (!badge) return;
     try {
-      const response = await realFetch("api/stats?range=30d", { cache: "no-store" });
+      const response = await window.fetch("api/stats?range=30d", { cache: "no-store" });
       if (!response.ok) return;
       const open = (await response.json()).flagged.filter((row) => !row.status?.selesai).length;
       badge.textContent = open > 99 ? "99+" : String(open);

@@ -105,6 +105,8 @@ export interface AppointmentUpdate {
   time: string | null;
   branch: string | null;
   branchPhone: string | null;
+  /** Fatih's branch number, when it sends one: picks the WhatsApp number the news goes out from. */
+  branchId?: number;
 }
 
 /** Reads Fatih's update body, or null when it is not one. */
@@ -116,7 +118,8 @@ export function readAppointmentUpdate(body: unknown): AppointmentUpdate | null {
   if (typeof b.appointment_id !== "number" || typeof b.phone !== "string" || !/^\d{7,15}$/.test(b.phone)) return null;
   if (typeof b.date !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(b.date)) return null;
   const time = typeof b.time === "string" && /^\d{2}:\d{2}$/.test(b.time) ? b.time : null;
-  return { appointmentId: b.appointment_id, status: b.status, phone: b.phone, date: b.date, time, branch: text(b.branch), branchPhone: text(b.branch_phone) };
+  return { appointmentId: b.appointment_id, status: b.status, phone: b.phone, date: b.date, time, branch: text(b.branch), branchPhone: text(b.branch_phone),
+    ...(typeof b.branch_id === "number" ? { branchId: b.branch_id } : {}) };
 }
 
 /** The WhatsApp message for an update (at most 20 words), and a short form for the approved template's second field. */

@@ -8,7 +8,7 @@ import { loadAgentTeam, type AgentTeam } from "./agents.ts";
 import { DEFAULT_MODEL } from "./bot.ts";
 import { applyEdit, kandunganPaths, kandunganReader, readKandungan, restoreVersion, saveKandungan, versions, type Kandungan } from "./kandungan.ts";
 import { askLatih, type LatihReply } from "./latih.ts";
-import { DEFAULT_LOG_PATH, readRecords, recordsReader } from "./log.ts";
+import { DEFAULT_LOG_PATH, readRecords, recordsReader, type ChatRecord } from "./log.ts";
 import { addSuggestions, buildOtakPrompt, DEFAULT_OTAK_PATH, loadOtak, newItem, removeItem, saveOtak, SUGGEST_EVERY_MS, suggestLessons, updateItem, type OtakItem } from "./otak.ts";
 import { DEFAULT_KES_PATH, KesStore } from "./kes.ts";
 import {
@@ -18,6 +18,7 @@ import { bulanAda, CAJ_LALAI, laporanBulan } from "./laporan.ts";
 import { ambilKadar, KADAR_SETIAP_MS, loadKadar, saveKadar } from "./kadar.ts";
 import { bacaExcelRoster, gabung, loadRoster, saveRoster, segerakKlinikOS, tarikhMalaysia, type KlinikOSOptions } from "./roster.ts";
 import { computeStats, RANGES, type RangeKey } from "./stats.ts";
+import { cawanganReader, laluan, saveCawangan, semakCawangan, UTAMA, type Cawangan, type Laluan } from "./cawangan.ts";
 
 const PUBLIC_DIR = new URL("../public/", import.meta.url);
 const STATIC_FILES: Record<string, { file: string; type: string }> = {
@@ -46,6 +47,8 @@ const STATIC_FILES: Record<string, { file: string; type: string }> = {
   "/laporan.html": { file: "laporan.html", type: "text/html; charset=utf-8" },
   "/laporan.css": { file: "laporan.css", type: "text/css; charset=utf-8" },
   "/laporan.js": { file: "laporan.js", type: "text/javascript; charset=utf-8" },
+  "/cawangan.html": { file: "cawangan.html", type: "text/html; charset=utf-8" },
+  "/cawangan.js": { file: "cawangan.js", type: "text/javascript; charset=utf-8" },
 };
 /** Reachable before signing in. */
 const PUBLIC_FILES = new Set(["/login.html", "/login.js", "/akaun.css", "/rangka.css", "/jemput.html", "/jemput.js", "/fon/figtree.woff2"]);
@@ -69,14 +72,14 @@ export interface DashboardOptions {
   /** The bot's brain (src/otak.ts). */
   otakPath?: string;
   /** Asks Claude for new lessons from recent chats. Missing when no Claude API key is set. */
-  suggest?: () => Promise<OtakItem[]>;
+  suggest?: (cawangan: Laluan) => Promise<OtakItem[]>;
   /** The WhatsApp service's inbox API (src/inbox.ts). Without it the inbox page says it is off. */
   inbox?: { url: string; token: string };
   /** Where staff's edited FAQ and reply style live (default "data"), and the repository's copies (default "."). */
   dataDir?: string;
   baseDir?: string;
   /** The "Latih bot" assistant. Missing when no Claude API key is set. */
-  latih?: (turns: unknown) => Promise<LatihReply>;
+  latih?: (turns: unknown, cawangan: Laluan) => Promise<LatihReply>;
   /** The doctor roster file (src/roster.ts). Default: <dataDir>/roster.json. */
   rosterPath?: string;
   /** KlinikOS's roster feed. When set, the roster is fetched now and then every 30 minutes. */
@@ -90,10 +93,11 @@ const ROSTER_SETIAP_MS = 30 * 60 * 1000;
 const MAX_ROSTER_BODY = 3 * 1024 * 1024;
 
 /** Passes an inbox request on to the WhatsApp service, which holds the chats and the WhatsApp key. */
-async function forwardInbox(res: ServerResponse, inbox: DashboardOptions["inbox"], path: string, body?: unknown): Promise<void> {
+async function forwardInbox(res: ServerResponse, inbox: DashboardOptions["inbox"], path: string, cawangan: string, body?: unknown): Promise<void> {
   if (!inbox) return sendJson(res, 503, { ralat: "Peti masuk belum aktif: bot WhatsApp perlu berjalan dengan INBOX_TOKEN." });
   try {
-    const response = await fetch(`${inbox.url.replace(/\/$/, "")}${path}`, {
+    const pilih = cawangan === UTAMA ? "" : `?cawangan=${encodeURIComponent(cawangan)}`;
+    const response = await fetch(`${inbox.url.replace(/\/$/, "")}${path}${pilih}`, {
       method: body === undefined ? "GET" : "POST",
       headers: { Authorization: `Bearer ${inbox.token}`, ...(body === undefined ? {} : { "Content-Type": "application/json" }) },
       body: body === undefined ? undefined : JSON.stringify(body),
@@ -143,17 +147,32 @@ export function createDashboardServer({
   usersPath = DEFAULT_USERS_PATH, secret, kesPath = DEFAULT_KES_PATH, rosterPath = `${dataDir}/roster.json`, klinikos, kadarFetch = null,
 }: DashboardOptions): Server {
   let suggesting = false;
-  const paths = (name: Kandungan) => kandunganPaths(name, dataDir, baseDir);
+  // Branches (src/cawangan.ts): each request names one with ?cawangan=<id>; without it, the main branch.
+  const cawanganPath = `${dataDir}/cawangan.json`;
+  const senaraiCawangan = cawanganReader(cawanganPath);
+  const laluanUtama = { log: logPath, otak: otakPath, roster: rosterPath };
+  type Cab = { cawangan: Cawangan; laluan: Laluan; readLog: () => readonly ChatRecord[]; statsCache: Map<RangeKey, { key: string; stats: ReturnType<typeof computeStats> }> };
+  const cabang = new Map<string, Cab>();
+  const cabFor = (id: string): Cab | null => {
+    const cawangan = senaraiCawangan().find((c) => c.id === id);
+    if (!cawangan) return null;
+    const ada = cabang.get(id);
+    if (ada) return { ...ada, cawangan };
+    const tempat = laluan(id, dataDir, baseDir, laluanUtama);
+    const baru: Cab = { cawangan, laluan: tempat, readLog: recordsReader(tempat.log), statsCache: new Map() };
+    cabang.set(id, baru);
+    return baru;
+  };
   const akaun = new Akaun(password ? usersPath : null);
   const key = secret ?? (password && usersPath ? sessionSecret(`${dataDir}/.rahsia-sesi`) : Buffer.alloc(32));
   const limiter = new LoginLimiter();
   const kes = new KesStore(kesPath);
-  const readLog = recordsReader(logPath);
   // KlinikOS roster: fetched now and every 30 minutes; staff can also ask for it on the Jadual doktor page.
   const segerak: { masa: string | null; ralat: string | null; berjalan: Promise<void> | null } = { masa: null, ralat: null, berjalan: null };
   const segerakKini = (): Promise<void> => {
     if (!klinikos) return Promise.resolve();
-    segerak.berjalan ??= segerakKlinikOS(rosterPath, klinikos)
+    const sasaran = senaraiCawangan().map((c) => ({ path: laluan(c.id, dataDir, baseDir, laluanUtama).roster, kod: c.klinikosBranch }));
+    segerak.berjalan ??= segerakKlinikOS(sasaran, klinikos)
       .then(() => { segerak.ralat = null; })
       .catch((error: unknown) => {
         segerak.ralat = error instanceof Error ? error.message : String(error);
@@ -177,14 +196,13 @@ export function createDashboardServer({
     setInterval(() => void segerakKini(), ROSTER_SETIAP_MS).unref();
   }
   // Many staff open the dashboard at once: the same numbers are worked out once per new message, per minute.
-  const statsCache = new Map<RangeKey, { key: string; stats: ReturnType<typeof computeStats> }>();
-  const statsFor = (range: RangeKey) => {
-    const records = readLog();
+  const statsFor = (cab: Cab, range: RangeKey) => {
+    const records = cab.readLog();
     const key = `${records.length}:${Math.floor(Date.now() / 60_000)}`;
-    const hit = statsCache.get(range);
+    const hit = cab.statsCache.get(range);
     if (hit?.key === key) return hit.stats;
     const stats = computeStats(records, team.agents, range);
-    statsCache.set(range, { key, stats });
+    cab.statsCache.set(range, { key, stats });
     return stats;
   };
   /** Without a password (local use) everyone is a master admin and nobody signs in. */
@@ -279,6 +297,37 @@ export function createDashboardServer({
       return;
     }
 
+    // ---------- Branches ----------
+    const cab = cabFor(url.searchParams.get("cawangan") || UTAMA);
+    if (!cab) return sendJson(res, 400, { ralat: "Cawangan ini tiada. Muat semula halaman." });
+    const paths = (name: Kandungan) => cab.laluan[name];
+    if (url.pathname === "/api/cawangan" && req.method === "GET") {
+      const urus = boleh(user.peranan, "akaun");
+      return sendJson(res, 200, {
+        senarai: senaraiCawangan().map((c) => (urus ? c : { id: c.id, nama: c.nama })),
+        bolehUrus: urus, utama: UTAMA,
+      });
+    }
+    if (url.pathname.startsWith("/api/cawangan") && req.method === "POST") {
+      if (!boleh(user.peranan, "akaun")) return sendJson(res, 403, { ralat: "Hanya master admin boleh urus cawangan." });
+      if (!fromDashboard(req)) return sendJson(res, 403, { ralat: "Ditolak." });
+      const body = await readJson(req);
+      if (!body) return sendJson(res, 400, { ralat: "Data tidak sah." });
+      const senarai = senaraiCawangan();
+      const match = /^\/api\/cawangan(?:\/([a-z0-9-]{2,30})(\/padam)?)?$/.exec(url.pathname);
+      if (!match) return sendJson(res, 404, { ralat: "Tiada." });
+      if (match[2]) {
+        if (match[1] === UTAMA) return sendJson(res, 400, { ralat: "Cawangan utama tidak boleh dibuang." });
+        if (!senarai.some((c) => c.id === match[1])) return sendJson(res, 404, { ralat: "Cawangan tiada." });
+        saveCawangan(cawanganPath, senarai.filter((c) => c.id !== match[1]));
+        return sendJson(res, 200, { ok: true });
+      }
+      const result = semakCawangan(match[1] ? { ...body, id: match[1] } : body, senarai, !match[1]);
+      if (typeof result === "string") return sendJson(res, 400, { ralat: result });
+      saveCawangan(cawanganPath, match[1] ? senarai.map((c) => (c.id === result.id ? result : c)) : [...senarai, result]);
+      return sendJson(res, match[1] ? 200 : 201, result);
+    }
+
     // ---------- Own profile and accounts ----------
     if (url.pathname === "/api/saya" && req.method === "GET") {
       return sendJson(res, 200, {
@@ -320,7 +369,7 @@ export function createDashboardServer({
 
     // ---------- Doctor roster ----------
     if (url.pathname === "/api/jadual" && req.method === "GET") {
-      const roster = loadRoster(rosterPath);
+      const roster = loadRoster(cab.laluan.roster);
       const dari = `${tarikhMalaysia(new Date()).slice(0, 7)}-01`;
       return sendJson(res, 200, {
         syif: roster.syif.filter((s) => s.tarikh >= dari),
@@ -349,9 +398,9 @@ export function createDashboardServer({
           return sendJson(res, 400, { ralat: "Fail ini bukan Excel (.xlsx) yang boleh dibaca." });
         }
         if (baru.length === 0) return sendJson(res, 400, { ralat: "Tiada jadual dijumpai. Guna fail roster doktor dari KlinikOS (lajur DAY, DATE, AM, PM)." });
-        const roster = loadRoster(rosterPath);
+        const roster = loadRoster(cab.laluan.roster);
         const now = new Date();
-        saveRoster(rosterPath, { ...roster, syif: gabung(roster.syif, baru, now), muatNaik: { masa: now.toISOString(), oleh: user.nama, fail } });
+        saveRoster(cab.laluan.roster, { ...roster, syif: gabung(roster.syif, baru, now), muatNaik: { masa: now.toISOString(), oleh: user.nama, fail } });
         const bulan = [...new Set(baru.map((s) => s.tarikh.slice(0, 7)))];
         return sendJson(res, 200, { ok: true, bilangan: baru.length, bulan });
       }
@@ -368,15 +417,15 @@ export function createDashboardServer({
       return sendJson(res, 200, kes.get(kesMatch[1]!));
     }
 
-    if (url.pathname === "/api/inbox" && req.method === "GET") return forwardInbox(res, inbox, "/chats");
+    if (url.pathname === "/api/inbox" && req.method === "GET") return forwardInbox(res, inbox, "/chats", cab.cawangan.id);
     const inboxMatch = /^\/api\/inbox\/(\d{6,20})(?:\/(hantar|ambil|baca))?$/.exec(url.pathname);
-    if (inboxMatch && !inboxMatch[2] && req.method === "GET") return forwardInbox(res, inbox, `/chats/${inboxMatch[1]}`);
+    if (inboxMatch && !inboxMatch[2] && req.method === "GET") return forwardInbox(res, inbox, `/chats/${inboxMatch[1]}`, cab.cawangan.id);
     if (inboxMatch?.[2] && req.method === "POST") {
       if (!fromDashboard(req)) return sendJson(res, 403, { ralat: "Ditolak." });
       const body = await readJson(req);
       if (!body) return sendJson(res, 400, { ralat: "Data tidak sah." });
       // The inbox shows which staff member wrote each reply.
-      return forwardInbox(res, inbox, `/chats/${inboxMatch[1]}/${inboxMatch[2]}`, { ...body, oleh: user.nama });
+      return forwardInbox(res, inbox, `/chats/${inboxMatch[1]}/${inboxMatch[2]}`, cab.cawangan.id, { ...body, oleh: user.nama });
     }
     const kandungan = /^\/api\/kandungan\/(faq|gaya)(?:\/(pulih|guna))?$/.exec(url.pathname);
     if (kandungan) {
@@ -407,7 +456,7 @@ export function createDashboardServer({
       const body = await readJson(req, 200 * 1024);
       if (!body) return sendJson(res, 400, { ralat: "Data tidak sah atau terlalu besar." });
       try {
-        return sendJson(res, 200, await latih(body.mesej));
+        return sendJson(res, 200, await latih(body.mesej, cab.laluan));
       } catch (error) {
         const message = error instanceof Error ? error.message : String(error);
         if (message === "Tulis soalan dahulu.") return sendJson(res, 400, { ralat: message });
@@ -417,7 +466,7 @@ export function createDashboardServer({
     }
     if (url.pathname === "/api/latih" && req.method === "GET") return sendJson(res, 200, { aktif: Boolean(latih) });
     if (url.pathname === "/api/otak" && req.method === "GET") {
-      const otak = loadOtak(otakPath);
+      const otak = loadOtak(cab.laluan.otak);
       const items = [...otak.items].sort((a, b) => STATUS_ORDER[a.status] - STATUS_ORDER[b.status] || b.dibuat.localeCompare(a.dibuat));
       sendJson(res, 200, { items, cadanganTerakhir: otak.cadanganTerakhir, bolehCadang: Boolean(suggest), sedangCadang: suggesting });
       return;
@@ -434,7 +483,7 @@ export function createDashboardServer({
         if (suggesting) return sendJson(res, 409, { ralat: "Sedang menjana cadangan. Cuba sebentar lagi." });
         suggesting = true;
         try {
-          sendJson(res, 200, { tambah: await runSuggest(otakPath, suggest) });
+          sendJson(res, 200, { tambah: await runSuggest(cab.laluan.otak, () => suggest(cab.laluan)) });
         } catch (error) {
           console.error(`Otak suggestions failed: ${error instanceof Error ? error.message : error}`);
           sendJson(res, 502, { ralat: "Gagal mendapatkan cadangan daripada Claude. Cuba lagi nanti." });
@@ -443,25 +492,25 @@ export function createDashboardServer({
         }
         return;
       }
-      const otak = loadOtak(otakPath);
+      const otak = loadOtak(cab.laluan.otak);
       if (url.pathname === "/api/otak") {
         const item = newItem(body as { jenis: unknown }, "staf");
         if (!item) return sendJson(res, 400, { ralat: "Isi soalan dan jawapan." });
         if (!item.jawapan) return sendJson(res, 400, { ralat: "Isi jawapan." });
         otak.items.push(item);
-        saveOtak(otakPath, otak);
+        saveOtak(cab.laluan.otak, otak);
         return sendJson(res, 201, item);
       }
       const match = /^\/api\/otak\/([0-9a-f-]{36})(\/padam)?$/.exec(url.pathname);
       if (!match) return sendJson(res, 404, { ralat: "Tiada." });
       if (match[2]) {
         if (!removeItem(otak, match[1]!)) return sendJson(res, 404, { ralat: "Tiada." });
-        saveOtak(otakPath, otak);
+        saveOtak(cab.laluan.otak, otak);
         return sendJson(res, 200, { ok: true });
       }
       const error = updateItem(otak, match[1]!, body);
       if (error) return sendJson(res, error === "Tiada." ? 404 : 400, { ralat: error });
-      saveOtak(otakPath, otak);
+      saveOtak(cab.laluan.otak, otak);
       return sendJson(res, 200, otak.items.find((i) => i.id === match[1]));
     }
     if (req.method !== "GET") {
@@ -478,7 +527,7 @@ export function createDashboardServer({
       return;
     }
     if (url.pathname === "/api/laporan" && req.method === "GET") {
-      const records = readLog();
+      const records = cab.readLog();
       const ada = bulanAda(records);
       const semasa = tarikhMalaysia(new Date()).slice(0, 7);
       const diminta = url.searchParams.get("bulan") ?? "";
@@ -488,7 +537,7 @@ export function createDashboardServer({
       return sendJson(res, 200, {
         ...laporanBulan(records, bulan, kadar.myr, peratus),
         bulanAda: ada.includes(semasa) ? ada : [semasa, ...ada],
-        kadarInfo: kadar, olehNama: user.nama, dibuat: new Date().toISOString(),
+        kadarInfo: kadar, olehNama: user.nama, dibuat: new Date().toISOString(), cawangan: cab.cawangan.nama,
       });
     }
     if (url.pathname === "/api/ejen" && req.method === "GET") {
@@ -497,7 +546,7 @@ export function createDashboardServer({
     if (url.pathname === "/api/stats") {
       const param = url.searchParams.get("range") ?? "7d";
       const range: RangeKey = param in RANGES ? (param as RangeKey) : "7d";
-      const stats = statsFor(range);
+      const stats = statsFor(cab, range);
       const flagged = stats.flagged.map((row) => ({ ...row, status: kes.get(row.conversationId) }));
       res.writeHead(200, { ...SECURITY_HEADERS, "Content-Type": "application/json; charset=utf-8" });
       res.end(JSON.stringify({ ...stats, flagged, kadar }));
@@ -553,15 +602,15 @@ if (import.meta.main) {
   const client = process.env.ANTHROPIC_API_KEY ? new Anthropic() : null;
   const model = process.env.CLAUDE_MODEL || DEFAULT_MODEL;
   const team = loadAgentTeam(values.agents);
-  const readFaq = kandunganReader(kandunganPaths("faq", values.data));
   const readGaya = kandunganReader(kandunganPaths("gaya", values.data));
+  const faqOf = (l: Laluan) => readKandungan(l.faq).teks.trim();
   const suggest = client
-    ? () => suggestLessons({ client, model, faq: readFaq(), otak: loadOtak(values.otak), records: readRecords(values.log) })
+    ? (l: Laluan) => suggestLessons({ client, model, faq: faqOf(l), otak: loadOtak(l.otak), records: readRecords(l.log) })
     : undefined;
   const latih = client
-    ? (turns: unknown) => askLatih({
-      client, model, turns, faq: readFaq(), gaya: readGaya(), rules: team.sharedRules,
-      otak: buildOtakPrompt(loadOtak(values.otak)), records: readRecords(values.log),
+    ? (turns: unknown, l: Laluan) => askLatih({
+      client, model, turns, faq: faqOf(l), gaya: readGaya(), rules: team.sharedRules,
+      otak: buildOtakPrompt(loadOtak(l.otak)), records: readRecords(l.log),
     })
     : undefined;
   const inbox = process.env.INBOX_URL && process.env.INBOX_TOKEN ? { url: process.env.INBOX_URL, token: process.env.INBOX_TOKEN } : undefined;
@@ -573,13 +622,18 @@ if (import.meta.main) {
     kadarFetch: fetch,
   });
   if (suggest) {
-    // Once a week, by itself: checked every 6 hours, so a restart doesn't skip a week.
-    const weekly = () => {
-      const last = loadOtak(values.otak).cadanganTerakhir;
-      if (last && Date.now() - Date.parse(last) < SUGGEST_EVERY_MS) return;
-      runSuggest(values.otak, suggest)
-        .then((added) => console.log(`Otak: ${added} new suggestion(s)`))
-        .catch((error) => console.error(`Otak suggestions failed: ${error instanceof Error ? error.message : error}`));
+    // Once a week for each branch, by itself: checked every 6 hours, so a restart doesn't skip a week.
+    const senarai = cawanganReader(`${values.data}/cawangan.json`);
+    const weekly = async () => {
+      for (const c of senarai()) {
+        const l = laluan(c.id, values.data, ".", { log: values.log, otak: values.otak });
+        const last = loadOtak(l.otak).cadanganTerakhir;
+        if (last && Date.now() - Date.parse(last) < SUGGEST_EVERY_MS) continue;
+        if (readRecords(l.log).length === 0) continue;
+        await runSuggest(l.otak, () => suggest(l))
+          .then((added) => console.log(`Otak (${c.nama}): ${added} new suggestion(s)`))
+          .catch((error) => console.error(`Otak suggestions failed: ${error instanceof Error ? error.message : error}`));
+      }
     };
     setTimeout(weekly, 60_000).unref();
     setInterval(weekly, 6 * 60 * 60 * 1000).unref();

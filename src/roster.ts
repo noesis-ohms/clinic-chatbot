@@ -87,7 +87,12 @@ export interface KlinikOSOptions {
 }
 
 /** The published shifts from KlinikOS, from the start of this month for 62 days. */
-export async function ambilKlinikOS({ url, token, fetchImpl = fetch, now = new Date() }: KlinikOSOptions): Promise<Syif[]> {
+export async function ambilKlinikOS(options: KlinikOSOptions): Promise<Syif[]> {
+  return (await ambilKlinikOSIkutCawangan(options)).flatMap((k) => k.syif);
+}
+
+/** The feed's shifts grouped by KlinikOS branch (its id and code). */
+export async function ambilKlinikOSIkutCawangan({ url, token, fetchImpl = fetch, now = new Date() }: KlinikOSOptions): Promise<{ id: string; kod: string; syif: Syif[] }[]> {
   const from = `${tarikhMalaysia(now).slice(0, 7)}-01`;
   const to = tambahHari(from, 61);
   const endpoint = `${url.replace(/\/+$/, "")}/api/public/v1/website-roster?from=${from}&to=${to}`;
@@ -99,16 +104,19 @@ export async function ambilKlinikOS({ url, token, fetchImpl = fetch, now = new D
   if (!res.ok) throw new Error(`KlinikOS membalas ${res.status}.`);
   const body = (await res.json()) as { data?: { shifts?: unknown[] } };
   const shifts = Array.isArray(body?.data?.shifts) ? body.data.shifts : [];
-  const out: Syif[] = [];
+  const out = new Map<string, { id: string; kod: string; syif: Syif[] }>();
   for (const raw of shifts) {
     const s = raw as Record<string, unknown>;
+    const id = String(s.branchId ?? "");
+    const kumpulan = out.get(id) ?? { id, kod: String(s.branchCode ?? ""), syif: [] };
+    out.set(id, kumpulan);
     const tarikh = String(s.date ?? "");
     const penuh = String(s.doctorName ?? "").trim();
     const alias = String(s.doctorAlias ?? "").trim();
     if (!/^\d{4}-\d{2}-\d{2}$/.test(tarikh) || (!penuh && !alias)) continue;
     const locum = s.isLocum === true;
     const doktor = namaDoktor(alias || penuh, locum);
-    out.push({
+    kumpulan.syif.push({
       tarikh,
       mula: jam(String(s.startTime ?? "")) ?? "",
       tamat: jam(String(s.endTime ?? "")) ?? "",
@@ -119,16 +127,28 @@ export async function ambilKlinikOS({ url, token, fetchImpl = fetch, now = new D
       sumber: "klinikos",
     });
   }
-  return out;
+  return [...out.values()];
 }
 
-/** Fetches KlinikOS and saves what it has. Months KlinikOS has not published keep their upload. */
-export async function segerakKlinikOS(path: string, options: KlinikOSOptions): Promise<number> {
-  const baru = await ambilKlinikOS(options);
+/** Fetches KlinikOS and saves what it has, each branch's shifts in its own roster file. A shift whose branch
+ *  matches no target goes to the first (the main branch). Months KlinikOS has not published keep their upload. */
+export async function segerakKlinikOS(sasaran: string | { path: string; kod?: string }[], options: KlinikOSOptions): Promise<number> {
+  const senarai = typeof sasaran === "string" ? [{ path: sasaran }] : sasaran;
+  const kumpulan = await ambilKlinikOSIkutCawangan(options);
   const now = options.now ?? new Date();
-  const roster = loadRoster(path);
-  saveRoster(path, { ...roster, syif: gabung(roster.syif, baru, now), klinikos: { masa: now.toISOString() } });
-  return baru.length;
+  const ikutPath = new Map<string, Syif[]>(senarai.slice(0, 1).map((t) => [t.path, []]));
+  for (const k of kumpulan) {
+    const sama = (kod?: string) => Boolean(kod) && [k.id, k.kod].some((x) => x && x.toLowerCase() === kod!.toLowerCase());
+    const t = senarai.find((x) => sama(x.kod)) ?? senarai[0]!;
+    ikutPath.set(t.path, [...(ikutPath.get(t.path) ?? []), ...k.syif]);
+  }
+  let jumlah = 0;
+  for (const [path, baru] of ikutPath) {
+    const roster = loadRoster(path);
+    saveRoster(path, { ...roster, syif: gabung(roster.syif, baru, now), klinikos: { masa: now.toISOString() } });
+    jumlah += baru.length;
+  }
+  return jumlah;
 }
 
 // ---------- Uploaded Excel (KlinikOS "Download" of the doctor roster) ----------
@@ -291,7 +311,7 @@ export function labelTarikh(tarikh: string): string {
 }
 
 /** The next two weeks of the roster, as prompt text for the bot. */
-export function notaRoster(roster: Roster, now = new Date(), hari = 14): string {
+export function notaRoster(roster: Roster, now = new Date(), hari = 14, klinik = "Klinik Teratai"): string {
   const hariIni = tarikhMalaysia(now);
   const akhir = tambahHari(hariIni, hari - 1);
   const ikutTarikh = new Map<string, Syif[]>();
@@ -312,7 +332,7 @@ export function notaRoster(roster: Roster, now = new Date(), hari = 14): string 
     baris.push(`- ${label}: ${doktor.join("; ")}`);
   }
   return [
-    `Jadual doktor bertugas di Klinik Teratai (tarikh hari ini: ${labelTarikh(hariIni)}):`,
+    `Jadual doktor bertugas di ${klinik} (tarikh hari ini: ${labelTarikh(hariIni)}):`,
     ...baris,
     "Guna jadual ini untuk soalan doktor mana yang bertugas. Jadual boleh berubah, jadi sebut \"ikut jadual semasa\".",
     "Hari yang belum ada dalam jadual: jangan teka, minta pesakit semak dengan staf.",

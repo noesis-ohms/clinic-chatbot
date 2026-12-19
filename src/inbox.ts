@@ -261,6 +261,8 @@ export interface InboxServerOptions {
   send: (to: string, text: string) => Promise<string | undefined>;
   /** Tells the bot what staff said, so it keeps the thread when it takes over again. */
   onStaffReply?: (phone: string, text: string) => void;
+  /** Another branch's inbox, for requests with ?cawangan=<id>. Null when there is no such branch. */
+  cawangan?: (id: string) => Pick<InboxServerOptions, "inbox" | "send" | "onStaffReply"> | null;
 }
 
 function json(res: ServerResponse, code: number, body: unknown): void {
@@ -291,10 +293,14 @@ function hasToken(header: string | undefined, token: string): boolean {
 }
 
 /** GET /chats, GET /chats/:phone, POST /chats/:phone/hantar {teks}, POST /chats/:phone/ambil {staf}, POST /chats/:phone/baca */
-export function createInboxServer({ inbox, token, send, onStaffReply }: InboxServerOptions): Server {
+export function createInboxServer(options: InboxServerOptions): Server {
   return createServer(async (req, res) => {
-    if (!hasToken(req.headers.authorization, token)) return json(res, 401, { ralat: "Ditolak." });
+    if (!hasToken(req.headers.authorization, options.token)) return json(res, 401, { ralat: "Ditolak." });
     const url = new URL(req.url ?? "/", "http://localhost");
+    const pilih = url.searchParams.get("cawangan");
+    const cabang = pilih && options.cawangan ? options.cawangan(pilih) : options;
+    if (!cabang) return json(res, 404, { ralat: "Cawangan ini belum ada nombor WhatsApp." });
+    const { inbox, send, onStaffReply } = cabang;
     if (url.pathname === "/chats" && req.method === "GET") return json(res, 200, { chats: inbox.list() });
     const match = /^\/chats\/(\d{6,20})(?:\/(hantar|ambil|baca))?$/.exec(url.pathname);
     if (!match) return json(res, 404, { ralat: "Tiada." });

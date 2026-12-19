@@ -17,6 +17,10 @@ services:
       # Doctor roster from KlinikOS (deploy/setup-klinikos.sh). Without it, staff upload the roster Excel.
       KLINIKOS_URL: ${KLINIKOS_URL:-}
       KLINIKOS_ROSTER_TOKEN: ${KLINIKOS_ROSTER_TOKEN:-}
+      # Teratai's settings, shown on the Cawangan page (not secrets).
+      WHATSAPP_PHONE_NUMBER_ID: ${WHATSAPP_PHONE_NUMBER_ID:-}
+      FATIH_BRANCH_ID: ${FATIH_BRANCH_ID:-}
+      ALERT_EMAIL: ${ALERT_EMAIL:-}
     volumes:
       - chatdata:/app/data
     labels:

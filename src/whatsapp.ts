@@ -12,6 +12,7 @@ import { appendRecord, DEFAULT_LOG_PATH, type ChatRecord } from "./log.ts";
 import { createInboxServer, DEFAULT_INBOX_PATH, Inbox } from "./inbox.ts";
 import { DEFAULT_OTAK_PATH, otakReader } from "./otak.ts";
 import { FALLBACK_REPLY } from "./prompt.ts";
+import { cawanganReader, laluan, UTAMA, type Cawangan } from "./cawangan.ts";
 
 // WhatsApp channel, through Meta's WhatsApp Cloud API.
 // Meta sends each patient message to the webhook; the bot answers and replies through the Graph API.
@@ -42,6 +43,8 @@ export interface IncomingWhatsApp {
   text?: string;
   /** The patient's WhatsApp profile name, when Meta sends it. */
   name?: string;
+  /** Meta's phone number ID of the clinic number the message was sent to: it picks the branch. */
+  keNombor?: string;
 }
 
 /** Pulls the patients' messages out of a webhook payload. Status updates and other events are ignored. */
@@ -51,7 +54,8 @@ export function parseWebhook(payload: unknown): IncomingWhatsApp[] {
   if (!Array.isArray(entries)) return messages;
   for (const entry of entries) {
     for (const change of (entry as { changes?: unknown[] })?.changes ?? []) {
-      const value = (change as { value?: { messages?: unknown[]; contacts?: unknown[] } })?.value;
+      const value = (change as { value?: { messages?: unknown[]; contacts?: unknown[]; metadata?: { phone_number_id?: unknown } } })?.value;
+      const keNombor = typeof value?.metadata?.phone_number_id === "string" ? value.metadata.phone_number_id : undefined;
       const names = new Map<string, string>();
       for (const contact of value?.contacts ?? []) {
         const c = contact as { wa_id?: unknown; profile?: { name?: unknown } };
@@ -66,6 +70,7 @@ export function parseWebhook(payload: unknown): IncomingWhatsApp[] {
           type: message.type,
           text: typeof message.text?.body === "string" ? message.text.body : undefined,
           ...(names.has(message.from) ? { name: names.get(message.from) } : {}),
+          ...(keNombor ? { keNombor } : {}),
         });
       }
     }
@@ -411,24 +416,24 @@ export function graphSender(token: string, phoneNumberId: string, apiVersion: st
   };
 }
 
-/** E-mails new staff cases when SMTP_USER and SMTP_PASS are set (deploy/setup-email.sh). */
-function mailStaff(): ((kes: StaffCase) => Promise<void>) | undefined {
+/** E-mails new staff cases when SMTP_USER and SMTP_PASS are set (deploy/setup-email.sh), to the branch's address. */
+function mailStaff(cawangan: Cawangan): ((kes: StaffCase) => Promise<void>) | undefined {
   const user = process.env.SMTP_USER;
   const pass = process.env.SMTP_PASS;
   if (!user || !pass) {
     console.log("Staff e-mails: off (run deploy/setup-email.sh)");
     return undefined;
   }
-  const to = process.env.ALERT_EMAIL || user;
+  const to = cawangan.emel || process.env.ALERT_EMAIL || user;
   const mail = smtpMailer({
     host: process.env.SMTP_HOST || "smtp.gmail.com", port: Number(process.env.SMTP_PORT || 465), user, pass,
     from: `Chatbot klinik <${user}>`, to,
   });
   const dashboardUrl = process.env.DASHBOARD_HOST ? `https://${process.env.DASHBOARD_HOST}/dashboard/` : undefined;
-  console.log("Staff e-mails: on");
+  console.log(`Staff e-mails (${cawangan.nama}): on`);
   return async (kes) => {
     const { subject, text } = staffEmail(kes, dashboardUrl);
-    await mail(subject, text);
+    await mail(cawangan.id === UTAMA ? subject : `[${cawangan.nama}] ${subject}`, text);
   };
 }
 
@@ -453,76 +458,123 @@ if (import.meta.main) {
   const appSecret = env("WHATSAPP_APP_SECRET");
   const verifyToken = env("WHATSAPP_VERIFY_TOKEN");
   const apiVersion = process.env.WHATSAPP_API_VERSION || "v23.0";
-  const sendRaw = graphSender(env("WHATSAPP_TOKEN"), env("WHATSAPP_PHONE_NUMBER_ID"), apiVersion);
-  // Everything the bot sends also goes into the inbox, so staff see the whole chat on the dashboard.
-  const inbox = new Inbox(values.inbox);
-  // Docker stops the bot with SIGTERM: exit normally so the inbox's last changes are written.
-  for (const signal of ["SIGTERM", "SIGINT"] as const) process.once(signal, () => process.exit(0));
-  const send = async (to: string, text: string, jejak?: Jejak): Promise<void> => {
-    try {
-      inbox.outgoing(to, text, "bot", await sendRaw(to, text), false, undefined, jejak);
-    } catch (error) {
-      inbox.outgoing(to, text, "bot", undefined, true, undefined, jejak);
-      throw error;
-    }
-  };
-  const template = process.env.WHATSAPP_TEMPLATE_APPOINTMENT;
-  const templateRaw = template
-    ? graphTemplateSender(env("WHATSAPP_TOKEN"), env("WHATSAPP_PHONE_NUMBER_ID"), apiVersion, template, process.env.WHATSAPP_TEMPLATE_LANGUAGE || "ms")
-    : undefined;
-  const sendTemplate = templateRaw
-    ? async (to: string, params: string[]) => {
-      await templateRaw(to, params);
-      inbox.outgoing(to, `[Templat] ${params.join(" · ")}`, "bot");
-    }
-    : undefined;
+  const token = env("WHATSAPP_TOKEN");
+  env("WHATSAPP_PHONE_NUMBER_ID");
   env("ANTHROPIC_API_KEY");
+  // Docker stops the bot with SIGTERM: exit normally so the inboxes' last changes are written.
+  for (const signal of ["SIGTERM", "SIGINT"] as const) process.once(signal, () => process.exit(0));
 
   const client = new Anthropic();
   const model = process.env.CLAUDE_MODEL || DEFAULT_MODEL;
   const team = loadAgentTeam(values.agents);
-  // FAQ and reply style: staff's edited copy in the data folder when there is one, reread when it changes.
-  const readFaq = kandunganReader(kandunganPaths("faq", values.data));
   const readGaya = kandunganReader(kandunganPaths("gaya", values.data));
-  const readRoster = rosterReader(`${values.data}/roster.json`);
-  const readOtak = otakReader(values.otak);
-  // Booking through the chat is open only when Fatih is set up (FATIH_URL, FATIH_TOKEN, FATIH_BRANCH_ID).
-  const book = process.env.FATIH_URL && process.env.FATIH_TOKEN && process.env.FATIH_BRANCH_ID
-    ? fatihBooker({ baseUrl: process.env.FATIH_URL, token: process.env.FATIH_TOKEN, branchId: Number(process.env.FATIH_BRANCH_ID) })
-    : undefined;
-  console.log(book ? "Appointment booking through Fatih: on" : "Appointment booking through Fatih: off");
-  const bot = new WhatsAppBot({
-    langkah: (from, l) => inbox.langkah(from, l),
-    getReply: (question, history, onLangkah) => answer({ onLangkah,
-      client, team, faq: readFaq(), gaya: readGaya(), question, history, model, booking: book ? bookingContext() : undefined, otak: readOtak(),
-      jadual: notaRoster(readRoster()),
-    }),
-    book,
-    send,
-    log: (record) => appendRecord(values.log, record),
-    paused: (from) => inbox.staffActive(from),
-    notifyStaff: mailStaff(),
-    pseudonym: (from) => createHmac("sha256", appSecret).update(from).digest("hex").slice(0, 12),
-  });
+  // Branches (src/cawangan.ts): a bot, inbox and WhatsApp number each, made the first time a branch is needed,
+  // so a branch added on the dashboard works without a restart.
+  const senaraiCawangan = cawanganReader(`${values.data}/cawangan.json`);
+  const fatihReady = Boolean(process.env.FATIH_URL && process.env.FATIH_TOKEN);
+  const template = process.env.WHATSAPP_TEMPLATE_APPOINTMENT;
+  type Cabang = {
+    cawangan: Cawangan; inbox: Inbox; bot: WhatsAppBot;
+    sendRaw: (to: string, text: string) => Promise<string | undefined>;
+    send: (to: string, text: string, jejak?: Jejak) => Promise<void>;
+    sendTemplate?: (to: string, params: string[]) => Promise<void>;
+  };
+  const cabang = new Map<string, Cabang>();
+  const cabangFor = (id: string): Cabang | null => {
+    const cawangan = senaraiCawangan().find((c) => c.id === id);
+    if (!cawangan?.waPhoneId) return null;
+    const ada = cabang.get(id);
+    if (ada && JSON.stringify(ada.cawangan) === JSON.stringify(cawangan)) return ada;
+    // A branch's settings changed: a new bot with them, keeping its inbox (one file, one writer).
+    const tempat = laluan(id, values.data, ".", { log: values.log, otak: values.otak, inbox: values.inbox });
+    // Everything the bot sends also goes into the inbox, so staff see the whole chat on the dashboard.
+    const inbox = ada?.inbox ?? new Inbox(tempat.inbox);
+    const sendRaw = graphSender(token, cawangan.waPhoneId, apiVersion);
+    const send = async (to: string, text: string, jejak?: Jejak): Promise<void> => {
+      try {
+        inbox.outgoing(to, text, "bot", await sendRaw(to, text), false, undefined, jejak);
+      } catch (error) {
+        inbox.outgoing(to, text, "bot", undefined, true, undefined, jejak);
+        throw error;
+      }
+    };
+    const templateRaw = template
+      ? graphTemplateSender(token, cawangan.waPhoneId, apiVersion, template, process.env.WHATSAPP_TEMPLATE_LANGUAGE || "ms")
+      : undefined;
+    const sendTemplate = templateRaw
+      ? async (to: string, params: string[]) => {
+        await templateRaw(to, params);
+        inbox.outgoing(to, `[Templat] ${params.join(" · ")}`, "bot");
+      }
+      : undefined;
+    // FAQ: staff's edited copy in the branch's data folder when there is one, reread when it changes.
+    const readFaq = kandunganReader(tempat.faq);
+    const readRoster = rosterReader(tempat.roster);
+    const readOtak = otakReader(tempat.otak);
+    // Booking through the chat is open only when Fatih is set up and the branch has its Fatih number.
+    const book = fatihReady && cawangan.fatihBranchId
+      ? fatihBooker({ baseUrl: process.env.FATIH_URL!, token: process.env.FATIH_TOKEN!, branchId: cawangan.fatihBranchId })
+      : undefined;
+    console.log(`${cawangan.nama}: booking through Fatih ${book ? "on" : "off"}`);
+    const bot = new WhatsAppBot({
+      langkah: (from, l) => inbox.langkah(from, l),
+      getReply: (question, history, onLangkah) => answer({ onLangkah,
+        client, team, faq: readFaq(), gaya: readGaya(), question, history, model, booking: book ? bookingContext() : undefined, otak: readOtak(),
+        jadual: notaRoster(readRoster(), new Date(), 14, cawangan.nama),
+      }),
+      book,
+      send,
+      log: (record) => appendRecord(tempat.log, record),
+      paused: (from) => inbox.staffActive(from),
+      notifyStaff: mailStaff(cawangan),
+      pseudonym: (from) => createHmac("sha256", appSecret).update(from).digest("hex").slice(0, 12),
+    });
+    const baru: Cabang = { cawangan, inbox, bot, sendRaw, send, sendTemplate };
+    cabang.set(id, baru);
+    return baru;
+  };
+  const utama = cabangFor(UTAMA)!;
+  /** The branch whose WhatsApp number a message came to. Without the number (old payloads), the main branch. */
+  const cabangUntuk = (keNombor?: string): Cabang | null => {
+    if (!keNombor) return utama;
+    const c = senaraiCawangan().find((x) => x.waPhoneId === keNombor);
+    return c ? cabangFor(c.id) : null;
+  };
   const port = Number(process.env.PORT ?? 3002);
   const host = process.env.HOST ?? "127.0.0.1";
   const onAppointment = (update: AppointmentUpdate) => {
-    tellPatient(update, send, sendTemplate).catch((error) =>
+    // Fatih's news goes out from the number the patient booked through: its branch, or the branch they last chatted with.
+    const ikutFatih = update.branchId ? senaraiCawangan().find((c) => c.fatihBranchId === update.branchId) : undefined;
+    const terakhir = [...cabang.values()]
+      .map((c) => ({ c, masa: c.inbox.get(update.phone)?.terakhirPesakit ?? "" }))
+      .filter((x) => x.masa).sort((a, b) => b.masa.localeCompare(a.masa))[0]?.c;
+    const pilih = (ikutFatih && cabangFor(ikutFatih.id)) || terakhir || utama;
+    tellPatient(update, pilih.send, pilih.sendTemplate).catch((error) =>
       console.error(`Appointment ${update.appointmentId} update not sent: ${error instanceof Error ? error.message : error}`));
   };
   const onMessage = (message: IncomingWhatsApp) => {
-    inbox.incoming(message);
-    void bot.handle(message);
+    const c = cabangUntuk(message.keNombor);
+    if (!c) {
+      console.error("A message came to a WhatsApp number no branch has: add its phone number ID on the dashboard's Cawangan page.");
+      return;
+    }
+    c.inbox.incoming(message);
+    void c.bot.handle(message);
   };
   createWebhookServer({
-    verifyToken, appSecret, onMessage, onStatus: ({ id, status }) => inbox.receipt(id, status), fatihToken: process.env.FATIH_TOKEN, onAppointment,
+    verifyToken, appSecret, onMessage, fatihToken: process.env.FATIH_TOKEN, onAppointment,
+    onStatus: ({ id, status }) => { for (const c of cabang.values()) c.inbox.receipt(id, status); },
   }).listen(port, host, () => console.log(`WhatsApp webhook: http://${host}:${port}/webhook`));
 
   // The dashboard's way in: a separate port that Traefik does not route, locked with INBOX_TOKEN.
   const inboxToken = process.env.INBOX_TOKEN;
   if (inboxToken) {
     const inboxPort = Number(process.env.INBOX_PORT ?? 3003);
-    createInboxServer({ inbox, token: inboxToken, send: sendRaw, onStaffReply: (phone, text) => bot.noteStaffReply(phone, text) })
+    const untukInbox = (c: Cabang) => ({ inbox: c.inbox, send: c.sendRaw, onStaffReply: (phone: string, text: string) => c.bot.noteStaffReply(phone, text) });
+    createInboxServer({
+      ...untukInbox(utama), token: inboxToken,
+      cawangan: (id) => { const c = cabangFor(id); return c ? untukInbox(c) : null; },
+    })
       .listen(inboxPort, host, () => console.log(`Inbox for the dashboard: port ${inboxPort}`));
   } else {
     console.log("Inbox for the dashboard: off (set INBOX_TOKEN)");

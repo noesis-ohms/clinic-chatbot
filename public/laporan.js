@@ -28,8 +28,10 @@
       ? `${namaBulan(l.bulan)} (setakat ${Number(hariIni.slice(8))} ${BULAN[Number(l.bulan.slice(5)) - 1].slice(0, 3)})`
       : namaBulan(l.bulan);
     $("k-oleh").textContent = l.olehNama;
+    if (l.cawangan) $("k-kepada").textContent = l.cawangan;
     $("k-tarikh").textContent = tarikhPenuh(new Date(l.dibuat));
-    $("k-rujukan").textContent = `LK-${l.bulan.replace("-", "")}`;
+    const kod = (window.cawanganKini || "teratai").slice(0, 3).toUpperCase();
+    $("k-rujukan").textContent = `LK-${kod}-${l.bulan.replace("-", "")}`;
     $("k-api-info").textContent =
       `${nombor(l.mesej)} balasan WhatsApp · USD ${l.kosUsd.toFixed(4)} × RM${l.kadar.toFixed(4)}`;
     $("k-api").textContent = rm(l.kosRm);

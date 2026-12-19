@@ -48,6 +48,15 @@
 .menu-brand svg { color: var(--r-accent); flex: none; }
 .menu-brand strong { display: block; font-size: 15px; font-weight: 650; letter-spacing: -0.01em; }
 .menu-brand small { display: block; color: var(--r-muted); font-size: 12px; }
+/* Branch switcher, under the name. */
+.menu-cawangan {
+  margin: -6px 4px 0; padding: 7px 28px 7px 10px; border: 1px solid var(--r-line); border-radius: 9px;
+  background: var(--r-pill); color: var(--r-ink); font: 600 13px/1.2 var(--r-font); cursor: pointer;
+  appearance: none; background-image: linear-gradient(45deg, transparent 50%, currentColor 50%), linear-gradient(135deg, currentColor 50%, transparent 50%);
+  background-position: calc(100% - 15px) 52%, calc(100% - 10px) 52%; background-size: 5px 5px; background-repeat: no-repeat;
+}
+.menu-cawangan:focus-visible { outline: 2px solid var(--r-accent); outline-offset: 1px; }
+.menu-cawangan[hidden] { display: none; }
 
 .menu-list { position: relative; list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
 .menu-list li { position: relative; z-index: 1; }
@@ -93,6 +102,7 @@
 .menu.rail .menu-brand { padding: 0; }
 .menu.rail .menu-brand span, .menu.rail .menu-label, .menu.rail .menu-user span:last-child { display: none; }
 .menu.rail .menu-list { width: 100%; }
+.menu.rail .menu-cawangan { width: 100%; margin: 0; padding: 6px 2px; font-size: 11px; text-align: center; background-image: none; text-overflow: ellipsis; }
 .menu.rail .menu-item { justify-content: center; padding: 10px 0; }
 .menu.rail .menu-badge { position: absolute; top: 2px; right: 0; min-width: 16px; padding: 0 4px; font-size: 10.5px; }
 .menu.rail .menu-foot { flex-direction: column; border-top: 0; padding-top: 0; }
@@ -107,6 +117,7 @@
   }
   .shell.fill .menu { position: static; }
   .menu-brand span { display: none; }
+  .menu-cawangan, .menu.rail .menu-cawangan { width: auto; margin: 0; flex: none; padding: 6px 24px 6px 8px; font-size: 12.5px; }
   .menu-list, .menu.rail .menu-list { flex-direction: row; width: auto; flex: 1; gap: 2px; }
   .menu-gap { display: none; }
   .menu-label { display: none; }

@@ -6,7 +6,7 @@ RUN npm ci --omit=dev && npm cache clean --force
 COPY agents ./agents
 COPY public ./public
 COPY src ./src
-COPY faq.md gaya.md ./
+COPY faq.md faq-*.md gaya.md ./
 RUN mkdir -p data && chown node:node data
 USER node
 ENV HOST=0.0.0.0 PORT=3001

@@ -155,6 +155,21 @@ The bot answers "which doctor is on duty" from the roster for the next two weeks
 
 Each month is replaced whole by the newest source that has it. The roster is kept in `data/roster.json`.
 
+## Cawangan (branches)
+
+One system serves every branch. Each branch has its own WhatsApp number, FAQ, Otak bot lessons, doctor roster,
+Peti masuk and chat log; the agents, safety rules, reply style and staff accounts are shared.
+
+- Teratai is the main branch. Its data stays in `data/` and its settings come from `.env`.
+- Other branches live in `data/cawangan/<id>/`, listed in `data/cawangan.json`. Add them on the dashboard's
+  Cawangan page (master admin): name, WhatsApp phone number ID, Fatih branch ID, KlinikOS branch ID, staff e-mail.
+- A branch's FAQ starts from `faq-<id>.md` in the repository (e.g. `faq-tropika.md`), or `faq-baru.md`.
+  Staff then edit it in Latih bot while that branch is picked in the side menu.
+- The WhatsApp bot answers each message as the branch whose number it came to (Meta's phone number ID). All
+  numbers sit in the same Meta app, so one token and one webhook serve them all. No restart is needed.
+- KlinikOS: one token can cover several branches (`--branches=br-teratai,br-tropika`); each shift goes to the
+  branch whose KlinikOS ID matches, and anything unmatched to Teratai.
+
 ## Check changes
 
 ```bash

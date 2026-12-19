@@ -119,3 +119,4 @@ input:focus-visible, select:focus-visible, button:focus-visible, a:focus-visible
 .link-box { display: flex; gap: 8px; margin: 14px 0 8px; }
 .link-box input { font-size: 13.5px; background: var(--page); }
 #jemput-siap { display: flex; flex-direction: column; gap: 4px; animation: r-masuk 0.28s var(--r-ease) both; }
+.dialog-actions .danger { margin-right: auto; }
