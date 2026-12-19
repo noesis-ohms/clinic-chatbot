@@ -22,13 +22,19 @@ h3 { font-size: 14px; font-weight: 650; margin: 6px 0 8px; }
 .ek-form label { width: auto; }
 #pelajaran a { color: var(--accent); }
 
+.baiki { display: flex; flex-direction: column; gap: 8px; margin-top: 6px; padding-top: 14px; border-top: 1px solid var(--border); }
+.baiki h3 { margin: 0; }
+.baiki textarea { width: 100%; resize: vertical; font: 13.5px/1.5 var(--r-font); color: var(--text); background: var(--page); border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px; }
+.baiki-alat { display: flex; gap: 8px; flex-wrap: wrap; }
+a.btn { text-decoration: none; display: inline-flex; align-items: center; }
+
 /* ---------- Print: one clean page for the meeting ---------- */
 .cetak-kepala, .cetak-kaki { display: none; }
 @media print {
   @page { size: A4; margin: 14mm; }
   :root { color-scheme: light; --surface: #fff; --text: #111a3a; --muted: #5c6180; --border: rgba(17, 26, 58, 0.18); --soft: #f1ecfd; }
   body { background: #fff; color: #111a3a; font-size: 12.5px; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
-  .menu, .page > .view > .head, .eksport, .an-run, .msg, #kosong { display: none !important; }
+  .menu, .page > .view > .head, .eksport, .an-run, .msg, #kosong, .baiki { display: none !important; }
   .shell { display: block; background: #fff; min-height: 0; }
   .page { max-width: none; padding: 0; }
   .view, .card { animation: none !important; }

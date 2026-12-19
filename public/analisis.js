@@ -56,12 +56,28 @@ function papar(a) {
   $("tindakan").replaceChildren(...(a.tindakan.length
     ? a.tindakan.map((t) => el("li", {}, [document.createTextNode(t.tindakan), t.siapa ? el("span", { class: "chip", text: t.siapa }) : null]))
     : [kosong("Tiada.")]));
+  $("prompt-baiki").value = buatPrompt(a);
   const p = $("pelajaran");
   p.replaceChildren();
   if (a.pelajaranDihantar) {
     p.append(`${a.pelajaranDihantar} pelajaran baru dihantar ke Otak bot. Bot hanya guna selepas staf luluskan: `,
       el("a", { href: "latih.html#otak", text: "semak di Latih bot" }), ".");
   }
+}
+
+/** A prompt for Latih bot, built from the analysis: what to fix in the FAQ and reply style. */
+function buatPrompt(a) {
+  const baris = [`Berdasarkan analisis chat ${tarikh(a.dari)} hingga ${tarikh(a.hingga)}: ${a.metrik.berminat} orang tanya temujanji atau harga, ${a.metrik.tempah} jadi tempah, ${a.metrik.tiadaDalamFaq} soalan tiada dalam FAQ.`];
+  if (a.sebabTakJadi.length) baris.push("", "Kenapa pesakit tak jadi tempah:", ...a.sebabTakJadi.map((s) => `- ${s.sebab}${s.kali ? ` (${s.kali} perbualan)` : ""}`));
+  if (a.kekurangan.length) baris.push("", "Apa yang kurang:", ...a.kekurangan.map((k) => `- ${k.perkara}. Cadangan: ${k.cadangan}`));
+  const bot = a.tindakan.filter((t) => t.siapa === "bot");
+  if (bot.length) baris.push("", "Tindakan untuk bot:", ...bot.map((t) => `- ${t.tindakan}`));
+  baris.push(
+    "",
+    "Tolong cadangkan perubahan pada FAQ dan Gaya balasan supaya lebih ramai pesakit jadi tempah. Utamakan yang paling memberi kesan.",
+    "Jangan reka harga, waktu atau fakta yang tiada. Untuk maklumat yang staf perlu isi, tulis [ISI: apa yang perlu diisi].",
+  );
+  return baris.join("\n");
 }
 
 function isiPilih() {
@@ -85,6 +101,20 @@ async function muat() {
 }
 
 $("cetak").addEventListener("click", () => window.print());
+
+$("salin").addEventListener("click", async () => {
+  try {
+    await navigator.clipboard.writeText($("prompt-baiki").value);
+    $("salin").textContent = "Disalin ✓";
+  } catch {
+    $("prompt-baiki").select();
+    $("salin").textContent = "Tekan Ctrl+C";
+  }
+  setTimeout(() => { $("salin").textContent = "Salin"; }, 2000);
+});
+
+// Latih bot picks the prompt up and puts it in its message box; staff still press send.
+$("ke-latih").addEventListener("click", () => sessionStorage.setItem("latih-draf", $("prompt-baiki").value));
 
 // The branch's name for the printed header.
 fetch("api/cawangan", { cache: "no-store" }).then((r) => r.json()).then((d) => {

@@ -436,6 +436,16 @@ renderThread();
 syncSend();
 const start = location.hash.slice(1);
 showTab(["sembang", "faq", "gaya", "otak"].includes(start) ? start : "sembang");
+// A prompt sent from Analisis chat: put it in the box for staff to read and send.
+const draf = sessionStorage.getItem("latih-draf");
+if (draf) {
+  sessionStorage.removeItem("latih-draf");
+  showTab("sembang");
+  $("prompt").value = draf.slice(0, 6000);
+  grow();
+  syncSend();
+  $("prompt").focus();
+}
 fetch("api/latih", { cache: "no-store" }).then((r) => r.json()).then((d) => {
   if (!d.aktif) {
     turns.length || $("welcome").append(el("p", { class: "error-text", text: "Pembantu tidak aktif: kunci Claude API belum ditetapkan untuk dashboard. FAQ dan Gaya balasan masih boleh diedit." }));
