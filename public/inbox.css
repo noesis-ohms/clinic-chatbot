@@ -84,7 +84,7 @@ body { background: var(--page); color: var(--text); font: 14.5px/1.4 var(--r-fon
 .chat-head .avatar { width: 40px; height: 40px; font-size: 16px; }
 .chat-who { display: flex; flex-direction: column; min-width: 0; flex: 1; }
 .chat-who strong { font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.chat-who span { color: var(--muted); font-size: 13px; }
+.chat-who span { color: var(--muted); font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .mode { font-size: 12px; color: var(--muted); white-space: nowrap; }
 .mode.staff { color: var(--text); }
 .icon-btn { display: none; border: 0; background: none; color: var(--text); font-size: 28px; line-height: 1; cursor: pointer; padding: 0 4px; }
@@ -156,15 +156,20 @@ body { background: var(--page); color: var(--text); font: 14.5px/1.4 var(--r-fon
 
 /* ---------- Phone: one view at a time ---------- */
 @media (max-width: 760px) {
-  .app { grid-template-columns: 1fr; }
+  .app { grid-template-columns: minmax(0, 1fr); }
+  .sidebar { min-width: 0; }
   .app.open .sidebar { display: none; }
   .app:not(.open) .pane { display: none; }
   .icon-btn { display: inline-block; }
-  .chat-head { padding: 8px 10px; gap: 8px; }
+  .chat-head { padding: 6px 8px 6px 4px; gap: 4px; }
+  .chat-head .avatar { width: 34px; height: 34px; font-size: 14px; }
+  .chat-head #toggle-mode { padding: 6px 11px; font-size: 13px; white-space: nowrap; flex: none; }
   .mode { display: none; }
   .messages { padding: 12px 10px 8px; }
   .bubble { max-width: 85%; }
+  .composer { padding-bottom: max(8px, env(safe-area-inset-bottom)); }
 }
+@media (max-width: 960px) { .mode { display: none; } }
 
 /* ---------- Bot at work, and how a reply was made ---------- */
 .menaip { color: var(--accent); font-style: italic; }

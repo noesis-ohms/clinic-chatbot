@@ -45,6 +45,7 @@
     pengguna: ["M9 11.5a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7z", "M3 20a6 6 0 0 1 12 0", "M15.5 4.6a3.5 3.5 0 0 1 0 6.8", "M21 20a6 6 0 0 0-3.5-5.5"],
     keluar: ["M14 4h4a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-4", "M9.5 16.5 5 12l4.5-4.5", "M5 12h10"],
     analisis: ["M4 20h16", "M6.5 16.5v-4", "M11 16.5V8", "M15.5 16.5v-6", "M20 4.5l-4.5 3.5-4-2.5L5 9.5"],
+    lagi: ["M4 7h16", "M4 12h16", "M4 17h16"],
     cawangan: ["M4 20.5h16", "M6 20.5V8.5l6-4 6 4v12", "M10 20.5v-4.5h4v4.5", "M9.5 11h.01", "M14.5 11h.01"],
   };
   function icon(name, size = 20) {
@@ -111,6 +112,32 @@
     const pilih = make("select", { class: "menu-cawangan", "aria-label": "Cawangan", title: "Tukar cawangan", hidden: "" });
     nav.replaceChildren(brand, pilih, list, foot);
 
+    // Phones: four pages along the bottom, and "Lagi" for the whole menu as a sheet.
+    const PENDEK = { ringkasan: "Ringkasan", tindakan: "Tindakan", peti: "Peti masuk", jadual: "Jadual" };
+    const tabs = new Map();
+    const tabbar = make("nav", { class: "tabbar", "aria-label": "Menu ringkas" });
+    for (const id of Object.keys(PENDEK)) {
+      const item = ITEMS.find((i) => i && i.id === id);
+      const badge = id === "tindakan" ? make("span", { class: "menu-badge", id: "tab-badge", hidden: "" }) : null;
+      const tab = make("a", { class: "tab", href: item.href }, [icon(id, 22), make("span", { text: PENDEK[id] }), badge]);
+      tabs.set(item, tab);
+      tabbar.append(tab);
+    }
+    const lagi = make("button", { type: "button", class: "tab", "aria-expanded": "false", "aria-controls": "menu" }, [icon("lagi", 22), make("span", { text: "Lagi" })]);
+    const latar = make("div", { class: "menu-latar", "aria-hidden": "true" });
+    tabbar.append(lagi);
+    document.body.append(latar, tabbar);
+    const sheet = (open) => {
+      nav.classList.toggle("open", open);
+      latar.classList.toggle("on", open);
+      lagi.setAttribute("aria-expanded", String(open));
+      if (open) nav.querySelector(".menu-item[aria-current='page'], .menu-item")?.focus({ preventScroll: true });
+    };
+    lagi.addEventListener("click", () => sheet(!nav.classList.contains("open")));
+    latar.addEventListener("click", () => sheet(false));
+    document.addEventListener("keydown", (e) => { if (e.key === "Escape" && nav.classList.contains("open")) { sheet(false); lagi.focus(); } });
+    nav.addEventListener("click", (e) => { if (e.target.closest("a")) sheet(false); });
+
     // Branch switcher: shown when there is more than one branch.
     const pendek = (nama) => nama.replace(/klinik|al-fatih|fatih|setia/gi, " ").replace(/\s+/g, " ").trim() || nama;
     realFetch("api/cawangan", { cache: "no-store" }).then((r) => (r.ok ? r.json() : null)).then((data) => {
@@ -145,6 +172,10 @@
         if (on) link.setAttribute("aria-current", "page");
         else link.removeAttribute("aria-current");
         if (on && !link.parentElement.hidden) current = link.parentElement;
+      }
+      for (const [item, tab] of tabs) {
+        if (item.active()) tab.setAttribute("aria-current", "page");
+        else tab.removeAttribute("aria-current");
       }
       pill.classList.toggle("on", Boolean(current));
       if (current) {
@@ -183,6 +214,7 @@
   /** Open staff cases in the last 30 days, shown on the menu. Pages call it again after ticking a case. */
   window.kemasMenu = async () => {
     const badge = document.getElementById("menu-badge");
+    const tabBadge = document.getElementById("tab-badge");
     if (!badge) return;
     try {
       const response = await window.fetch("api/stats?range=30d", { cache: "no-store" });
@@ -190,6 +222,10 @@
       const open = (await response.json()).flagged.filter((row) => !row.status?.selesai).length;
       badge.textContent = open > 99 ? "99+" : String(open);
       badge.hidden = open === 0;
+      if (tabBadge) {
+        tabBadge.textContent = badge.textContent;
+        tabBadge.hidden = badge.hidden;
+      }
       badge.parentElement.setAttribute("aria-label", `Perlu tindakan, ${open} belum selesai`);
     } catch {
       // Only a hint; the list itself is on the dashboard.

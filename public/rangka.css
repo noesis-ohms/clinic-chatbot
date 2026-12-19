@@ -97,38 +97,80 @@
 .menu-out { flex: none; border: 0; background: none; color: var(--r-muted); padding: 8px; border-radius: 8px; cursor: pointer; display: grid; place-items: center; }
 .menu-out:hover { color: var(--r-ink); background: var(--r-pill); }
 
-/* Narrow rail beside pages that have their own lists (Peti masuk, Latih bot). */
-.menu.rail { width: 64px; padding: 16px 10px 12px; align-items: center; }
-.menu.rail .menu-brand { padding: 0; }
-.menu.rail .menu-brand span, .menu.rail .menu-label, .menu.rail .menu-user span:last-child { display: none; }
-.menu.rail .menu-list { width: 100%; }
-.menu.rail .menu-cawangan { width: 100%; margin: 0; padding: 6px 2px; font-size: 11px; text-align: center; background-image: none; text-overflow: ellipsis; }
-.menu.rail .menu-item { justify-content: center; padding: 10px 0; }
-.menu.rail .menu-badge { position: absolute; top: 2px; right: 0; min-width: 16px; padding: 0 4px; font-size: 10.5px; }
-.menu.rail .menu-foot { flex-direction: column; border-top: 0; padding-top: 0; }
-.menu.rail .menu-user { padding: 4px; flex: none; }
+/* Narrow rail: beside pages with their own lists (Peti masuk, Latih bot), and on every page on a tablet held upright. */
+@media (min-width: 701px) {
+  .menu.rail { width: 64px; padding: 16px 10px 12px; align-items: center; }
+  .menu.rail .menu-brand { padding: 0; }
+  .menu.rail .menu-brand span, .menu.rail .menu-label, .menu.rail .menu-user span:last-child { display: none; }
+  .menu.rail .menu-list { width: 100%; }
+  .menu.rail .menu-cawangan { width: 100%; margin: 0; padding: 6px 2px; font-size: 11px; text-align: center; background-image: none; text-overflow: ellipsis; }
+  .menu.rail .menu-item { justify-content: center; padding: 10px 0; }
+  .menu.rail .menu-badge { position: absolute; top: 2px; right: 0; min-width: 16px; padding: 0 4px; font-size: 10.5px; }
+  .menu.rail .menu-foot { flex-direction: column; border-top: 0; padding-top: 0; }
+  .menu.rail .menu-user { padding: 4px; flex: none; }
+}
+@media (min-width: 701px) and (max-width: 1023px) {
+  .menu { width: 64px; padding: 16px 10px 12px; align-items: center; }
+  .menu .menu-brand { padding: 0; }
+  .menu .menu-brand span, .menu .menu-label, .menu .menu-user span:last-child { display: none; }
+  .menu .menu-list { width: 100%; }
+  .menu .menu-cawangan { width: 100%; margin: 0; padding: 6px 2px; font-size: 11px; text-align: center; background-image: none; text-overflow: ellipsis; }
+  .menu .menu-item { justify-content: center; padding: 10px 0; }
+  .menu .menu-badge { position: absolute; top: 2px; right: 0; min-width: 16px; padding: 0 4px; font-size: 10.5px; }
+  .menu .menu-foot { flex-direction: column; border-top: 0; padding-top: 0; }
+  .menu .menu-user { padding: 4px; flex: none; }
+}
 
-/* Phones: the menu becomes a bar along the top. */
-@media (max-width: 820px) {
-  .shell, .shell.fill { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
-  .menu, .menu.rail {
-    position: sticky; top: 0; z-index: 20; height: auto; width: auto; flex-direction: row; align-items: center; gap: 6px;
-    padding: 8px 10px; border-right: 0; border-bottom: 1px solid var(--r-line); overflow-x: auto; overflow-y: hidden;
+/* The short menu along the bottom of a phone. Built by sesi.js; hidden elsewhere. */
+.tabbar, .menu-latar { display: none; }
+
+/* ---------- Phones: a tab bar at the bottom; "Lagi" opens the whole menu as a sheet ---------- */
+@media (max-width: 700px) {
+  :root { --tab-h: calc(58px + env(safe-area-inset-bottom)); }
+  .shell, .shell.fill { grid-template-columns: minmax(0, 1fr); padding-bottom: var(--tab-h); box-sizing: border-box; }
+  .tabbar {
+    display: flex; position: fixed; left: 0; right: 0; bottom: 0; z-index: 30; height: var(--tab-h);
+    padding: 0 4px env(safe-area-inset-bottom); background: color-mix(in srgb, var(--r-menu) 94%, transparent);
+    border-top: 1px solid var(--r-line); -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px);
+    font: 500 11px/1.2 var(--r-font);
   }
-  .shell.fill .menu { position: static; }
-  .menu-brand span { display: none; }
-  .menu-cawangan, .menu.rail .menu-cawangan { width: auto; margin: 0; flex: none; padding: 6px 24px 6px 8px; font-size: 12.5px; }
-  .menu-list, .menu.rail .menu-list { flex-direction: row; width: auto; flex: 1; gap: 2px; }
-  .menu-gap { display: none; }
-  .menu-label { display: none; }
-  .menu-item, .menu.rail .menu-item { padding: 8px 10px; }
-  .menu-badge, .menu.rail .menu-badge { position: absolute; top: 0; right: 0; min-width: 16px; padding: 0 4px; font-size: 10.5px; }
-  .menu-pill { display: none; }
-  .menu-item[aria-current="page"] { background: var(--r-pill); }
-  .menu-foot, .menu.rail .menu-foot { margin: 0; border: 0; padding: 0; flex-direction: row; }
-  .menu-user span:last-child { display: none; }
-  .menu-user { padding: 2px; }
-  .menu-out, .menu.rail .menu-out { display: grid; }
+  .tab {
+    position: relative; flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px;
+    border: 0; background: none; color: var(--r-muted); font: inherit; text-decoration: none; cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+  }
+  .tab span:not(.menu-badge) { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .tab svg { padding: 3px 14px; box-sizing: content-box; border-radius: 14px; transition: background 0.2s; }
+  .tab[aria-current="page"], .tab[aria-expanded="true"] { color: var(--r-ink); font-weight: 650; }
+  .tab[aria-current="page"] svg, .tab[aria-expanded="true"] svg { color: var(--r-accent); background: var(--r-pill); }
+  .tab:focus-visible { outline: 2px solid var(--r-accent); outline-offset: -2px; border-radius: 10px; }
+  .tab .menu-badge { position: absolute; top: 3px; left: calc(50% + 6px); min-width: 17px; padding: 0 5px; font-size: 10.5px; line-height: 17px; }
+
+  /* The whole menu, with names, as a sheet from the bottom. */
+  .menu, .menu.rail {
+    position: fixed; left: 0; right: 0; bottom: 0; top: auto; z-index: 40; width: auto; height: auto;
+    max-height: 85dvh; gap: 14px; padding: 22px 14px calc(14px + env(safe-area-inset-bottom));
+    border: 0; border-radius: 20px 20px 0 0; box-shadow: 0 -12px 40px rgba(10, 12, 40, 0.22);
+    transform: translateY(105%); visibility: hidden; transition: transform 0.3s var(--r-ease), visibility 0s 0.3s;
+  }
+  .menu::before { content: ""; position: absolute; top: 8px; left: 50%; width: 38px; height: 4px; margin-left: -19px; border-radius: 2px; background: var(--r-line); }
+  .menu.open { transform: none; visibility: visible; transition: transform 0.3s var(--r-ease); }
+  .menu-item { padding: 12px 10px; }
+  .menu-cawangan { margin: 0 4px; padding: 10px 28px 10px 12px; }
+  .menu-out { padding: 12px; }
+  .menu-latar { display: block; position: fixed; inset: 0; z-index: 35; background: rgba(10, 12, 40, 0.4); opacity: 0; pointer-events: none; transition: opacity 0.25s; }
+  .menu-latar.on { opacity: 1; pointer-events: auto; }
+
+  /* An open chat in Peti masuk takes the whole screen, like WhatsApp. */
+  body:has(.app.open) .tabbar { display: none; }
+  .shell:has(.app.open) { padding-bottom: 0; }
+}
+
+/* ---------- Touch screens: bigger targets, and text boxes iPhones don't zoom into ---------- */
+@media (pointer: coarse) {
+  input:not([type="checkbox"]):not([type="radio"]):not([type="range"]), textarea, select { font-size: 16px !important; }
+  .icon-btn, .bulat, .send, .menu-out { min-width: 40px; min-height: 40px; }
+  .btn.small, .filter, #v-bulan, #v-senarai, #toggle-mode { min-height: 38px; }
 }
 
 /* ---------- Motion: one entrance per view, and answers to what the person did ---------- */

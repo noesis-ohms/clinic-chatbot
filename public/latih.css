@@ -159,7 +159,7 @@ h3 { font-size: 13px; font-weight: 600; margin: 18px 0 6px; color: var(--text-se
 
 /* ---------- Phone ---------- */
 @media (max-width: 760px) {
-  .app { grid-template-columns: 1fr; grid-template-rows: auto 1fr; }
+  .app { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto 1fr; }
   .side { flex-direction: row; flex-wrap: wrap; align-items: center; gap: 6px 10px; padding: 10px 12px; border-right: 0; border-bottom: 1px solid var(--border); }
   .brand { font-size: 18px; margin: 0; }
     .nav-label, .side-note { display: none; }
