@@ -69,7 +69,7 @@
       el("p", `Kadar tukaran: 1 USD = RM${l.kadar.toFixed(4)} (${sumber}).`),
       el("p", "Tidak termasuk kos pelayan (VPS), WhatsApp, atau penggunaan Latih bot dan Otak bot di dashboard."),
     );
-    document.title = `Laporan kos ${namaBulan(l.bulan)} · Chatbot klinik`;
+    document.title = `Laporan kos ${namaBulan(l.bulan)} · catchyclinic`;
   }
 
   async function muat() {

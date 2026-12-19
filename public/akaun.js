@@ -52,7 +52,7 @@ function showView() {
       view.classList.add("r-masuk");
     }
   }
-  document.title = `${want === "profil" ? "Profil saya" : "Pengguna"} · Chatbot klinik`;
+  document.title = `${want === "profil" ? "Profil saya" : "Pengguna"} · catchyclinic`;
 }
 window.addEventListener("hashchange", showView);
 

@@ -427,7 +427,7 @@ function mailStaff(cawangan: Cawangan): ((kes: StaffCase) => Promise<void>) | un
   const to = cawangan.emel || process.env.ALERT_EMAIL || user;
   const mail = smtpMailer({
     host: process.env.SMTP_HOST || "smtp.gmail.com", port: Number(process.env.SMTP_PORT || 465), user, pass,
-    from: `Chatbot klinik <${user}>`, to,
+    from: `catchyclinic <${user}>`, to,
   });
   const dashboardUrl = process.env.DASHBOARD_HOST ? `https://${process.env.DASHBOARD_HOST}/dashboard/` : undefined;
   console.log(`Staff e-mails (${cawangan.nama}): on`);

@@ -458,7 +458,7 @@ function showView() {
     }
   }
   $("view-title").textContent = VIEWS[name];
-  document.title = `${VIEWS[name]} · Chatbot klinik`;
+  document.title = `${VIEWS[name]} · catchyclinic`;
   // The chart measures its width, which is zero while hidden.
   if (name === "ringkasan" && latest) renderDailyChart(latest);
 }

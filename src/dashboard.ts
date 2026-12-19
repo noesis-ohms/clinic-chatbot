@@ -49,9 +49,12 @@ const STATIC_FILES: Record<string, { file: string; type: string }> = {
   "/laporan.js": { file: "laporan.js", type: "text/javascript; charset=utf-8" },
   "/cawangan.html": { file: "cawangan.html", type: "text/html; charset=utf-8" },
   "/cawangan.js": { file: "cawangan.js", type: "text/javascript; charset=utf-8" },
+  "/logo.png": { file: "logo.png", type: "image/png" },
+  "/logo-mark.png": { file: "logo-mark.png", type: "image/png" },
+  "/favicon.png": { file: "favicon.png", type: "image/png" },
 };
 /** Reachable before signing in. */
-const PUBLIC_FILES = new Set(["/login.html", "/login.js", "/akaun.css", "/rangka.css", "/jemput.html", "/jemput.js", "/fon/figtree.woff2"]);
+const PUBLIC_FILES = new Set(["/login.html", "/login.js", "/akaun.css", "/rangka.css", "/jemput.html", "/jemput.js", "/fon/figtree.woff2", "/logo.png", "/logo-mark.png", "/favicon.png"]);
 const SECURITY_HEADERS = {
   "Cache-Control": "no-store",
   "X-Content-Type-Options": "nosniff",

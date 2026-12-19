@@ -45,7 +45,6 @@
     pengguna: ["M9 11.5a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7z", "M3 20a6 6 0 0 1 12 0", "M15.5 4.6a3.5 3.5 0 0 1 0 6.8", "M21 20a6 6 0 0 0-3.5-5.5"],
     keluar: ["M14 4h4a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-4", "M9.5 16.5 5 12l4.5-4.5", "M5 12h10"],
     cawangan: ["M4 20.5h16", "M6 20.5V8.5l6-4 6 4v12", "M10 20.5v-4.5h4v4.5", "M9.5 11h.01", "M14.5 11h.01"],
-    teratai: ["M12 20c-2.2-2.6-3.2-5-3.2-7.6S9.8 7 12 4.5c2.2 2.5 3.2 5.3 3.2 7.9S14.2 17.4 12 20z", "M12 20c-4-.3-7.4-3.2-8.3-7.6 2.6.1 4.6 1 6 2.6", "M12 20c4-.3 7.4-3.2 8.3-7.6-2.6.1-4.6 1-6 2.6"],
   };
   function icon(name, size = 20) {
     const node = document.createElementNS(SVG_NS, "svg");
@@ -102,8 +101,9 @@
       links.set(item, link);
       list.append(make("li", item.perlu ? { hidden: "" } : {}, [link]));
     }
-    const brand = make("a", { class: "menu-brand", href: "./#ringkasan", title: "Chatbot klinik" }, [
-      icon("teratai", 26), make("span", {}, [make("strong", { text: "Chatbot klinik" }), make("small", { text: "Klinik Teratai", id: "menu-klinik" })]),
+    const brand = make("a", { class: "menu-brand", href: "./#ringkasan", title: "catchyclinic" }, [
+      make("img", { src: "logo-mark.png", width: "30", height: "30", alt: "" }),
+      make("span", {}, [make("strong", { text: "catchyclinic" }), make("small", { text: "Klinik Teratai", id: "menu-klinik" })]),
     ]);
     const foot = make("div", { class: "menu-foot" });
     const pilih = make("select", { class: "menu-cawangan", "aria-label": "Cawangan", title: "Tukar cawangan", hidden: "" });

@@ -118,7 +118,7 @@ function renderList() {
     }));
   }
   const unread = state.chats.reduce((sum, c) => sum + (c.belumBaca ? 1 : 0), 0);
-  document.title = `${unread ? `(${unread}) ` : ""}Peti masuk · Chatbot klinik`;
+  document.title = `${unread ? `(${unread}) ` : ""}Peti masuk · catchyclinic`;
 }
 
 async function loadList() {
