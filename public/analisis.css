@@ -1,0 +1,50 @@
+/* Analisis chat: the weekly analysis and the chat export. Colours and font come from rangka.css and akaun.css. */
+.card { display: flex; flex-direction: column; gap: 14px; }
+.card h2 { margin: 0; }
+h3 { font-size: 14px; font-weight: 650; margin: 6px 0 8px; }
+.an-head { display: flex; flex-wrap: wrap; gap: 10px 20px; align-items: center; justify-content: space-between; }
+.an-run { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+#laporan { display: flex; flex-direction: column; gap: 12px; }
+#laporan[hidden] { display: none; }
+.tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 10px; }
+.tile { border: 1px solid var(--border); border-radius: 12px; padding: 11px 14px; display: flex; flex-direction: column; gap: 2px; }
+.tile-label { font-size: 12.5px; color: var(--muted); }
+.tile-value { font-size: 24px; font-weight: 650; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
+.tile-note { font-size: 12px; color: var(--muted); }
+.ringkasan { margin: 0; padding: 12px 14px; border-radius: 10px; background: var(--soft); }
+.an-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 8px 24px; }
+.an-list { margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 8px; }
+.an-list li { padding-left: 2px; }
+.an-list .sub { display: block; color: var(--muted); font-size: 13.5px; }
+.an-list .chip { margin-left: 6px; font-size: 11.5px; padding: 1px 8px; vertical-align: 1px; }
+.an-list .kali { color: var(--muted); font-size: 13px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.card form.ek-form { display: flex; flex-direction: row; flex-wrap: wrap; gap: 10px 14px; align-items: flex-end; justify-content: flex-start; }
+.ek-form label { width: auto; }
+#pelajaran a { color: var(--accent); }
+
+.baiki { display: flex; flex-direction: column; gap: 8px; margin-top: 6px; padding-top: 14px; border-top: 1px solid var(--border); }
+.baiki h3 { margin: 0; }
+.baiki textarea { width: 100%; resize: vertical; font: 13.5px/1.5 var(--r-font); color: var(--text); background: var(--page); border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px; }
+.baiki-alat { display: flex; gap: 8px; flex-wrap: wrap; }
+a.btn { text-decoration: none; display: inline-flex; align-items: center; }
+
+/* ---------- Print: one clean page for the meeting ---------- */
+.cetak-kepala, .cetak-kaki { display: none; }
+@media print {
+  @page { size: A4; margin: 14mm; }
+  :root { color-scheme: light; --surface: #fff; --text: #111a3a; --muted: #5c6180; --border: rgba(17, 26, 58, 0.18); --soft: #f1ecfd; }
+  body { background: #fff; color: #111a3a; font-size: 12.5px; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  .menu, .page > .view > .head, .eksport, .an-run, .msg, #kosong, .baiki { display: none !important; }
+  .shell { display: block; background: #fff; min-height: 0; }
+  .page { max-width: none; padding: 0; }
+  .view, .card { animation: none !important; }
+  .card { border: 0; padding: 0; gap: 10px; }
+  .cetak-kepala { display: flex; align-items: center; gap: 10px; padding-bottom: 10px; margin-bottom: 4px; border-bottom: 2px solid #6a2ee8; }
+  .cetak-kepala strong { display: block; font-size: 17px; color: #111a3a; }
+  .cetak-kepala span { font-size: 12.5px; color: #5c6180; }
+  .cetak-kaki { display: block; margin: 8px 0 0; font-size: 11px; color: #5c6180; }
+  .tiles { grid-template-columns: repeat(5, 1fr); }
+  .tile, .an-list li, .ringkasan { break-inside: avoid; }
+  h3 { break-after: avoid; }
+  #pelajaran a { color: inherit; text-decoration: none; }
+}

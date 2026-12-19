@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="ms">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <link rel="icon" type="image/png" href="favicon.png">
+  <meta name="referrer" content="no-referrer">
+  <title>Cipta akaun · chatyclinic</title>
+  <link rel="stylesheet" href="rangka.css">
+  <link rel="stylesheet" href="akaun.css">
+  <script src="jemput.js" defer></script>
+</head>
+<body>
+  <main class="center">
+    <p class="center-brand"><img src="logo-mark.png" width="34" height="34" alt="">chatyclinic</p>
+    <section class="card login">
+      <p class="muted" id="memuat">Menyemak pautan…</p>
+
+      <div id="tidak-sah" hidden>
+        <h1>Pautan tidak boleh digunakan</h1>
+        <p class="muted" id="tidak-sah-msg"></p>
+        <p class="muted"><a href="login.html">Ke log masuk</a></p>
+      </div>
+
+      <form id="sertai" hidden>
+        <div>
+          <h1>Cipta akaun anda</h1>
+          <p class="muted" id="sertai-info"></p>
+        </div>
+        <label>Nama penuh <input name="nama" autocomplete="name" required></label>
+        <label>Nama pengguna (huruf kecil, untuk log masuk) <input name="username" autocomplete="username" autocapitalize="none" spellcheck="false" pattern="[a-z0-9._\-]{3,30}" title="3 hingga 30 aksara: huruf kecil, nombor, titik, sengkang" required></label>
+        <label>Kata laluan (sekurang-kurangnya 8 aksara) <input name="password" type="password" autocomplete="new-password" minlength="8" required></label>
+        <label>Ulang kata laluan <input name="ulang" type="password" autocomplete="new-password" minlength="8" required></label>
+        <p class="msg error" id="sertai-msg" role="alert" hidden></p>
+        <button type="submit" class="btn primary">Cipta akaun</button>
+      </form>
+    </section>
+  </main>
+</body>
+</html>

@@ -1,0 +1,123 @@
+/* Profil, Pengguna, Log masuk and the invite page. Colours and font come from rangka.css. */
+:root {
+  --page: var(--r-page);
+  --surface: #ffffff;
+  --text: var(--r-ink);
+  --muted: var(--r-muted);
+  --border: rgba(17, 26, 58, 0.12);
+  --accent: var(--r-accent);
+  --danger: #c63d3d;
+  --ok: #24804f;
+  --soft: color-mix(in srgb, var(--r-accent) 9%, transparent);
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    color-scheme: dark;
+    --surface: #1a1b33;
+    --border: rgba(255, 255, 255, 0.10);
+    --danger: #ec6a64;
+    --ok: #57b583;
+  }
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; }
+body { background: var(--page); color: var(--text); font: 15px/1.5 var(--r-font); }
+[hidden] { display: none !important; }
+h1 { font-size: 26px; font-weight: 650; letter-spacing: -0.02em; margin: 0 0 2px; }
+h2 { font-size: 16px; font-weight: 650; margin: 0 0 12px; }
+.muted { color: var(--muted); font-size: 14px; margin: 0; }
+.small { font-size: 13px; }
+a { color: var(--accent); }
+
+/* ---------- Forms ---------- */
+form { display: flex; flex-direction: column; gap: 12px; }
+label { display: flex; flex-direction: column; gap: 5px; font-size: 13px; color: var(--muted); }
+input, select {
+  font: inherit; font-size: 15px; color: var(--text); background: var(--surface); border: 1px solid var(--border);
+  border-radius: 9px; padding: 9px 11px; width: 100%; transition: border-color 0.15s;
+}
+input:focus { border-color: var(--accent); }
+input:focus-visible, select:focus-visible, button:focus-visible, a:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.btn {
+  font: inherit; font-size: 14px; font-weight: 550; border: 1px solid var(--border); background: var(--surface); color: var(--text);
+  border-radius: 9px; padding: 8px 14px; cursor: pointer; text-decoration: none; display: inline-flex; align-items: center; justify-content: center;
+  transition: background-color 0.15s, border-color 0.15s;
+}
+.btn:hover { border-color: color-mix(in srgb, var(--text) 25%, transparent); }
+.btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+.btn.primary:hover { filter: brightness(1.07); }
+.btn.danger { color: var(--danger); }
+.btn.small { padding: 5px 10px; font-size: 13px; }
+.btn:disabled { opacity: 0.5; cursor: wait; }
+.msg { margin: 0; padding: 9px 12px; border-radius: 9px; font-size: 14px; animation: r-masuk 0.25s var(--r-ease) both; }
+.msg.error { background: color-mix(in srgb, var(--danger) 10%, transparent); color: var(--danger); }
+.msg.ok { background: var(--soft); color: var(--ok); }
+
+/* ---------- Log masuk and invite ---------- */
+.center { min-height: 100vh; min-height: 100dvh; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 18px; padding: 24px; }
+.center-brand { display: flex; align-items: center; gap: 10px; color: var(--text); font-weight: 650; }
+.center-brand svg { color: var(--accent); }
+.card { background: var(--surface); border: 1px solid var(--border); border-radius: 16px; padding: 22px 24px; width: 100%; }
+.login { max-width: 400px; animation: r-masuk 0.4s var(--r-ease) both; }
+.login h1 { font-size: 22px; }
+.login .muted { margin-bottom: 4px; }
+
+/* ---------- Profil and Pengguna ---------- */
+.page { width: 100%; max-width: 920px; padding: 28px clamp(16px, 4vw, 44px) 56px; }
+.view { display: flex; flex-direction: column; gap: 18px; }
+.head { display: flex; align-items: center; gap: 16px; }
+.head.between { justify-content: space-between; flex-wrap: wrap; }
+.avatar-big {
+  width: 56px; height: 56px; border-radius: 50%; flex: none; display: grid; place-items: center;
+  background: var(--accent); color: #fff; font-size: 20px; font-weight: 650;
+}
+.grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; align-items: start; }
+@media (max-width: 700px) { .grid2 { grid-template-columns: 1fr; } }
+.sub { margin: 10px 0 0; }
+
+.people { list-style: none; margin: 0; padding: 0; background: var(--surface); border: 1px solid var(--border); border-radius: 14px; }
+.person { display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto auto; align-items: center; gap: 4px 14px; padding: 12px 16px; }
+.person + .person { border-top: 1px solid var(--border); }
+.person.off .who, .person.off .avatar-mini { opacity: 0.55; }
+.who { min-width: 0; display: flex; flex-direction: column; }
+.who strong { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.who small { color: var(--muted); font-size: 12.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.avatar-mini.ghost { background: var(--soft); color: var(--accent); }
+.chip { font-size: 12.5px; font-weight: 550; padding: 3px 10px; border-radius: 20px; background: var(--r-menu); white-space: nowrap; justify-self: start; }
+.chip.owner { background: var(--accent); color: #fff; }
+.chip.muted-chip { background: none; border: 1px dashed var(--border); color: var(--muted); }
+.role-select { width: auto; padding: 5px 8px; font-size: 13.5px; }
+.row-actions { display: flex; gap: 6px; justify-content: flex-end; flex-wrap: wrap; }
+@media (max-width: 640px) {
+  .person { grid-template-columns: auto minmax(0, 1fr) auto; }
+  .person > :nth-child(3):empty { display: none; }
+  .row-actions { grid-column: 2 / -1; justify-content: flex-start; }
+}
+
+.roles { margin: 6px 0 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 14px 20px; }
+.roles dt { font-weight: 600; font-size: 14px; }
+.roles dd { margin: 2px 0 0; color: var(--muted); font-size: 13.5px; }
+
+/* ---------- Invite dialog ---------- */
+.dialog {
+  border: 1px solid var(--border); border-radius: 18px; padding: 24px; width: min(460px, calc(100vw - 32px));
+  background: var(--surface); color: var(--text); box-shadow: 0 24px 60px rgba(10, 12, 40, 0.18);
+}
+.dialog[open] { animation: r-masuk 0.28s var(--r-ease) both; }
+.dialog::backdrop { background: rgba(10, 12, 40, 0.35); animation: pudar 0.28s ease both; }
+@keyframes pudar { from { opacity: 0; } }
+.dialog h2 { font-size: 19px; margin-bottom: 4px; }
+.picks { border: 0; margin: 4px 0 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.picks legend { font-size: 13px; color: var(--muted); margin-bottom: 6px; padding: 0; }
+.pick { flex-direction: row; align-items: center; gap: 12px; padding: 11px 14px; border: 1px solid var(--border); border-radius: 12px; cursor: pointer; color: var(--text); transition: border-color 0.15s, background-color 0.15s; }
+.pick input { width: 18px; height: 18px; margin: 0; accent-color: var(--accent); flex: none; }
+.pick span { display: flex; flex-direction: column; }
+.pick strong { font-size: 14.5px; font-weight: 600; }
+.pick small { color: var(--muted); font-size: 13px; }
+.pick:has(input:checked) { border-color: var(--accent); background: var(--soft); }
+.dialog-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 4px; }
+.link-box { display: flex; gap: 8px; margin: 14px 0 8px; }
+.link-box input { font-size: 13.5px; background: var(--page); }
+#jemput-siap { display: flex; flex-direction: column; gap: 4px; animation: r-masuk 0.28s var(--r-ease) both; }
+.dialog-actions .danger { margin-right: auto; }
+.center-brand img { flex: none; }

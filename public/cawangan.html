@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="ms">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <link rel="icon" type="image/png" href="favicon.png">
+  <title>Cawangan · chatyclinic</title>
+  <link rel="stylesheet" href="rangka.css">
+  <link rel="stylesheet" href="akaun.css">
+  <script src="sesi.js" defer></script>
+  <script src="cawangan.js" defer></script>
+</head>
+<body>
+  <div class="shell">
+    <nav class="menu" id="menu"></nav>
+    <main class="page">
+      <section class="view r-masuk" id="view-cawangan">
+        <header class="head between">
+          <div>
+            <h1>Cawangan</h1>
+            <p class="muted">Setiap cawangan ada nombor WhatsApp, FAQ, jadual doktor dan peti masuk sendiri. Akaun staf dikongsi.</p>
+          </div>
+          <button type="button" class="btn primary" id="tambah" hidden>Tambah cawangan</button>
+        </header>
+        <p class="msg" id="msg" role="status" hidden></p>
+        <ul class="people" id="senarai" aria-label="Senarai cawangan"></ul>
+        <p class="muted small">Tukar cawangan yang anda lihat di menu tepi, di bawah nama.</p>
+      </section>
+    </main>
+  </div>
+
+  <dialog class="dialog" id="borang-dlg" aria-labelledby="borang-tajuk">
+    <form id="borang">
+      <h2 id="borang-tajuk">Tambah cawangan</h2>
+      <label>Nama cawangan <input name="nama" maxlength="80" required placeholder="Contoh: Klinik Fatih Setia Tropika"></label>
+      <label>WhatsApp phone number ID <input name="waPhoneId" inputmode="numeric" autocomplete="off" placeholder="Dari Meta, WhatsApp > API Setup"></label>
+      <label>ID cawangan Fatih (temujanji) <input name="fatihBranchId" inputmode="numeric" autocomplete="off" placeholder="Kosongkan jika belum ada"></label>
+      <label>ID cawangan KlinikOS (jadual doktor) <input name="klinikosBranch" autocomplete="off" placeholder="Contoh: br-tropika"></label>
+      <label>Emel staf <input name="emel" type="email" autocomplete="off" placeholder="Emel kes perlu tindakan cawangan ini"></label>
+      <p class="muted small">Belum ada nombor WhatsApp? Simpan dahulu. Bot cawangan ini mula menjawab bila nombor diisi.</p>
+      <p class="msg error" id="borang-msg" role="alert" hidden></p>
+      <div class="dialog-actions">
+        <button type="button" class="btn danger" id="padam" hidden>Buang</button>
+        <button type="button" class="btn" id="batal">Batal</button>
+        <button type="submit" class="btn primary">Simpan</button>
+      </div>
+    </form>
+  </dialog>
+</body>
+</html>

@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html lang="ms">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <link rel="icon" type="image/png" href="favicon.png">
+  <title>Pengguna · chatyclinic</title>
+  <link rel="stylesheet" href="rangka.css">
+  <link rel="stylesheet" href="akaun.css">
+  <script src="sesi.js" defer></script>
+  <script src="akaun.js" defer></script>
+</head>
+<body>
+  <div class="shell">
+    <nav class="menu" id="menu"></nav>
+    <main class="page">
+      <section class="view" id="view-profil" hidden>
+        <header class="head">
+          <span class="avatar-big" id="p-avatar" aria-hidden="true"></span>
+          <div>
+            <h1 id="p-nama">Profil saya</h1>
+            <p class="muted" id="p-info"></p>
+          </div>
+        </header>
+        <div class="grid2">
+          <form class="card" id="profil">
+            <h2>Nama</h2>
+            <label>Nama penuh <input name="nama" autocomplete="name" required></label>
+            <p class="msg" id="profil-msg" role="status" hidden></p>
+            <div><button type="submit" class="btn primary">Simpan nama</button></div>
+          </form>
+          <form class="card" id="tukar">
+            <h2>Kata laluan</h2>
+            <label>Kata laluan semasa <input name="passwordLama" type="password" autocomplete="current-password" required></label>
+            <label>Kata laluan baru <input name="password" type="password" autocomplete="new-password" minlength="8" required></label>
+            <label>Ulang kata laluan baru <input name="ulang" type="password" autocomplete="new-password" minlength="8" required></label>
+            <p class="msg" id="tukar-msg" role="status" hidden></p>
+            <div><button type="submit" class="btn primary">Tukar kata laluan</button></div>
+          </form>
+        </div>
+      </section>
+
+      <section class="view" id="view-pengguna" hidden>
+        <header class="head between">
+          <div>
+            <h1>Pengguna</h1>
+            <p class="muted">Siapa boleh buka dashboard ini, dan apa mereka boleh buat.</p>
+          </div>
+          <button type="button" class="btn primary" id="buka-jemput">Jemput pengguna</button>
+        </header>
+        <p class="msg" id="pengguna-msg" role="status" hidden></p>
+        <ul class="people" id="pengguna" aria-label="Senarai pengguna"></ul>
+
+        <div id="jemputan-wrap" hidden>
+          <h2 class="sub">Jemputan belum digunakan</h2>
+          <ul class="people" id="jemputan" aria-label="Jemputan belum digunakan"></ul>
+        </div>
+
+        <dl class="roles">
+          <div><dt>Pemilik</dt><dd>Master admin yang tidak boleh diubah oleh orang lain. Hanya pemilik boleh tambah atau ubah master admin.</dd></div>
+          <div><dt>Master admin</dt><dd>Semua, termasuk jemput dan urus pengguna.</dd></div>
+          <div><dt>Pengurus</dt><dd>Semua kecuali urus pengguna.</dd></div>
+          <div><dt>Staf</dt><dd>Ringkasan, Peti masuk dan Perlu tindakan. Bukan Latih bot.</dd></div>
+        </dl>
+      </section>
+
+      <p class="muted" id="view-tiada" hidden>Hanya master admin boleh urus pengguna.</p>
+    </main>
+  </div>
+
+  <dialog class="dialog" id="jemput" aria-labelledby="jemput-title">
+    <form id="jemput-form">
+      <h2 id="jemput-title">Jemput pengguna</h2>
+      <p class="muted">Pilih peranan mereka. Mereka isi nama dan kata laluan sendiri melalui pautan.</p>
+      <fieldset class="picks">
+        <legend>Peranan</legend>
+        <label class="pick"><input type="radio" name="peranan" value="staff" checked><span><strong>Staf</strong><small>Ringkasan, Peti masuk, Perlu tindakan</small></span></label>
+        <label class="pick"><input type="radio" name="peranan" value="manager"><span><strong>Pengurus</strong><small>Semua kecuali urus pengguna</small></span></label>
+        <label class="pick" id="pick-admin" hidden><input type="radio" name="peranan" value="masteradmin"><span><strong>Master admin</strong><small>Semua, termasuk urus pengguna</small></span></label>
+      </fieldset>
+      <label>Untuk siapa (pilihan) <input name="nota" maxlength="80" autocomplete="off" placeholder="Contoh: Kak Ana, kaunter"></label>
+      <p class="msg error" id="jemput-msg" role="alert" hidden></p>
+      <div class="dialog-actions">
+        <button type="button" class="btn" id="jemput-batal">Batal</button>
+        <button type="submit" class="btn primary">Cipta pautan</button>
+      </div>
+    </form>
+
+    <div id="jemput-siap" hidden>
+      <h2>Pautan sedia</h2>
+      <p class="muted" id="siap-info"></p>
+      <div class="link-box">
+        <input id="pautan" readonly aria-label="Pautan jemputan">
+        <button type="button" class="btn" id="salin">Salin</button>
+      </div>
+      <p class="muted small">Sah 7 hari, untuk seorang sahaja. Pautan ini dipaparkan sekali ini sahaja.</p>
+      <div class="dialog-actions">
+        <a class="btn" id="hantar-wa" target="_blank" rel="noopener noreferrer">Hantar di WhatsApp</a>
+        <button type="button" class="btn primary" id="siap">Siap</button>
+      </div>
+    </div>
+  </dialog>
+</body>
+</html>

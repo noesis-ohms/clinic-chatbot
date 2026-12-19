@@ -1,0 +1,134 @@
+<!DOCTYPE html>
+<html lang="ms">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <link rel="icon" type="image/png" href="favicon.png">
+  <title>Latih bot · chatyclinic</title>
+  <link rel="stylesheet" href="rangka.css">
+  <link rel="stylesheet" href="latih.css">
+  <script src="sesi.js" defer></script>
+  <script src="latih.js" defer></script>
+</head>
+<body>
+  <div class="shell fill">
+  <nav class="menu rail" id="menu"></nav>
+  <div class="app">
+    <nav class="side" aria-label="Menu Latih bot">
+      <p class="brand">Latih bot</p>
+      <button type="button" class="new-chat" id="new-chat">+ Sembang baru</button>
+      <p class="nav-label">Menu</p>
+      <div class="nav" role="tablist">
+        <button type="button" role="tab" data-tab="sembang" aria-selected="true">Sembang</button>
+        <button type="button" role="tab" data-tab="faq" aria-selected="false">FAQ</button>
+        <button type="button" role="tab" data-tab="gaya" aria-selected="false">Gaya balasan</button>
+        <button type="button" role="tab" data-tab="otak" aria-selected="false">Otak <span class="count" id="otak-count" hidden></span></button>
+      </div>
+      <p class="side-note">Peraturan keselamatan (soalan perubatan, kecemasan, privasi) tetap dan tidak boleh diubah di sini.</p>
+    </nav>
+
+    <main class="main">
+      <section class="tab sembang" id="tab-sembang" aria-label="Sembang">
+        <div class="thread" id="thread">
+          <div class="welcome" id="welcome">
+            <h1>Apa yang nak diperbaiki hari ini?</h1>
+            <p>Saya baca FAQ, gaya balasan dan chat pesakit minggu ini, kemudian cadangkan perubahan. Tiada apa berubah sehingga anda tekan <strong>Guna</strong>.</p>
+            <div class="chips" id="chips">
+              <button type="button" class="chip">Macam mana nak baiki bot berdasarkan chat minggu ini?</button>
+              <button type="button" class="chip">Soalan apa yang bot tak dapat jawab?</button>
+              <button type="button" class="chip">Balasan bot terlalu panjang, pendekkan lagi</button>
+              <button type="button" class="chip">Tambah waktu operasi cuti umum</button>
+            </div>
+          </div>
+        </div>
+        <form class="composer" id="composer">
+          <div class="box">
+            <textarea id="prompt" rows="1" maxlength="6000" placeholder="Tulis apa nak diubah atau ditanya…" aria-label="Mesej kepada pembantu"></textarea>
+            <button type="submit" class="send" id="send" aria-label="Hantar">
+              <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M12 4l-7 7h4.5v9h5v-9H19z"/></svg>
+            </button>
+          </div>
+          <p class="hint">Enter untuk hantar · Shift+Enter baris baru. Pembantu boleh silap: semak cadangan sebelum Guna.</p>
+        </form>
+      </section>
+
+      <section class="tab tab-wide editor" id="tab-faq" aria-labelledby="faq-title" hidden>
+        <header class="editor-head">
+          <div>
+            <h2 id="faq-title">FAQ klinik</h2>
+            <p class="subtle" id="faq-status"></p>
+          </div>
+          <div class="editor-actions">
+            <button type="button" class="btn" id="faq-reset">Batal</button>
+            <button type="button" class="btn primary" id="faq-save">Simpan</button>
+          </div>
+        </header>
+        <p class="msg" id="faq-msg" role="status" hidden></p>
+        <textarea class="code" id="faq-text" spellcheck="false" aria-label="Teks FAQ"></textarea>
+        <details class="versions"><summary>Versi lama</summary><ul id="faq-versions"></ul></details>
+      </section>
+
+      <section class="tab tab-wide editor" id="tab-gaya" aria-labelledby="gaya-title" hidden>
+        <header class="editor-head">
+          <div>
+            <h2 id="gaya-title">Gaya balasan</h2>
+            <p class="subtle" id="gaya-status"></p>
+          </div>
+          <div class="editor-actions">
+            <button type="button" class="btn" id="gaya-reset">Batal</button>
+            <button type="button" class="btn primary" id="gaya-save">Simpan</button>
+          </div>
+        </header>
+        <p class="msg" id="gaya-msg" role="status" hidden></p>
+        <textarea class="code" id="gaya-text" spellcheck="false" aria-label="Teks gaya balasan"></textarea>
+        <details class="versions"><summary>Versi lama</summary><ul id="gaya-versions"></ul></details>
+      </section>
+
+    <section class="tab tab-wide" id="tab-otak" aria-labelledby="otak-title" hidden>
+      <div class="card-head">
+        <div>
+          <h2 id="otak-title">Otak bot</h2>
+          <p class="subtle">Bot belajar daripada chat. Hanya pelajaran yang anda luluskan digunakan, terus tanpa deploy.</p>
+        </div>
+        <div class="otak-run">
+          <span class="subtle" id="otak-last"></span>
+          <button type="button" class="btn primary" id="otak-cadang">Cadang sekarang</button>
+        </div>
+      </div>
+      <p class="otak-msg" id="otak-msg" role="status" hidden></p>
+
+      <h3>Cadangan menunggu kelulusan</h3>
+      <div id="otak-cadangan"></div>
+
+      <h3>Pelajaran aktif</h3>
+      <div id="otak-lulus"></div>
+
+      <details class="otak-add">
+        <summary>Tambah pelajaran sendiri</summary>
+        <form id="otak-form">
+          <label>Jenis
+            <select name="jenis" id="otak-jenis">
+              <option value="jawapan">Jawapan soalan</option>
+              <option value="gaya">Gaya balasan</option>
+            </select>
+          </label>
+          <label id="otak-soalan-label">Soalan pesakit
+            <input name="soalan" maxlength="600" autocomplete="off">
+          </label>
+          <label><span id="otak-jawapan-text">Jawapan bot</span>
+            <textarea name="jawapan" rows="2" maxlength="600" required></textarea>
+          </label>
+          <button type="submit" class="btn primary">Simpan</button>
+        </form>
+      </details>
+
+      <details class="table-view">
+        <summary>Pelajaran yang ditolak</summary>
+        <div id="otak-tolak"></div>
+      </details>
+    </section>
+    </main>
+  </div>
+  </div>
+</body>
+</html>
