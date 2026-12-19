@@ -21,6 +21,7 @@
       <div class="search">
         <input type="search" id="search" placeholder="Cari nama atau nombor" autocomplete="off" aria-label="Cari chat">
       </div>
+      <div class="filters" id="filters" role="toolbar" aria-label="Tapis chat"></div>
       <p class="banner" id="list-error" role="status" hidden></p>
       <ul class="chat-list" id="chat-list"></ul>
     </aside>
@@ -40,8 +41,18 @@
             <span id="chat-phone"></span>
           </div>
           <span class="mode" id="chat-mode"></span>
+          <button type="button" class="icon-btn tool" id="pin" aria-pressed="false" title="Pin chat">
+            <svg viewBox="0 0 24 24" width="19" height="19" aria-hidden="true"><path d="M14.5 3.5l6 6-2.2.8-3.6 3.6.3 4.6-1.5 1.5-4.1-4.1L5 20.3l-.6-.6 4.4-4.4-4.1-4.1L6.2 9.7l4.6.3 3.6-3.6z"/></svg>
+          </button>
+          <div class="label-wrap">
+            <button type="button" class="icon-btn tool" id="label-btn" aria-expanded="false" aria-controls="label-menu" title="Label">
+              <svg viewBox="0 0 24 24" width="19" height="19" aria-hidden="true"><path d="M3.5 4.5h8l9 9-7 7-9-9z"/><circle cx="8" cy="9" r="1.4"/></svg>
+            </button>
+            <div class="label-menu" id="label-menu" hidden></div>
+          </div>
           <button type="button" class="btn" id="toggle-mode"></button>
         </header>
+        <div class="chat-labels" id="chat-labels" hidden></div>
 
         <div class="messages" id="messages" aria-live="polite"></div>
         <div class="sedang" id="sedang" role="status" hidden>

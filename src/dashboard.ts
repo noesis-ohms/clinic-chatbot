@@ -502,7 +502,7 @@ export function createDashboardServer({
     }
 
     if (url.pathname === "/api/inbox" && req.method === "GET") return forwardInbox(res, inbox, "/chats", cab.cawangan.id);
-    const inboxMatch = /^\/api\/inbox\/(\d{6,20})(?:\/(hantar|ambil|baca))?$/.exec(url.pathname);
+    const inboxMatch = /^\/api\/inbox\/(\d{6,20})(?:\/(hantar|ambil|baca|tanda))?$/.exec(url.pathname);
     if (inboxMatch && !inboxMatch[2] && req.method === "GET") return forwardInbox(res, inbox, `/chats/${inboxMatch[1]}`, cab.cawangan.id);
     if (inboxMatch?.[2] && req.method === "POST") {
       if (!fromDashboard(req)) return sendJson(res, 403, { ralat: "Ditolak." });

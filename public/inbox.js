@@ -11,7 +11,12 @@ const dateFormat = new Intl.DateTimeFormat("ms-MY", { timeZone: TZ, day: "numeri
 const dayKey = new Intl.DateTimeFormat("en-CA", { timeZone: TZ, year: "numeric", month: "2-digit", day: "2-digit" });
 
 const $ = (id) => document.getElementById(id);
-const state = { chats: [], open: null, chat: null, signature: "", sending: false, ejen: [], aliran: null, myr: 4.3 };
+const state = { chats: [], open: null, chat: null, signature: "", sending: false, ejen: [], aliran: null, myr: 4.3, tapis: "semua" };
+
+// Chat labels, the same list as LABEL_CHAT in src/inbox.ts. Each has a dot colour; the name is always shown with it.
+const LABELS = ["Pesakit baru", "Temujanji", "Susulan", "Harga", "Aduan", "Penting", "Selesai"];
+const labelClass = (label) => `lbl lbl-${LABELS.indexOf(label)}`;
+const labelChip = (label) => el("span", { class: labelClass(label), text: label });
 
 function el(tag, props = {}, children = []) {
   const node = document.createElement(tag);
@@ -78,7 +83,11 @@ function ticks(tanda) {
 
 function renderList() {
   const query = $("search").value.trim().toLowerCase();
-  const chats = state.chats.filter((c) => !query || c.nama.toLowerCase().includes(query) || c.phone.includes(query.replace(/\D/g, "") || "\u0000"));
+  const t = state.tapis;
+  const chats = state.chats
+    .filter((c) => !query || c.nama.toLowerCase().includes(query) || c.phone.includes(query.replace(/\D/g, "") || "\u0000"))
+    .filter((c) => t === "semua" || (t === "belum" ? c.belumBaca > 0 : t === "pin" ? c.pin : c.label.includes(t)));
+  renderFilters();
   const list = $("chat-list");
   if (!chats.length) {
     list.replaceChildren(el("li", { class: "empty-list", text: state.chats.length ? "Tiada chat sepadan." : "Belum ada chat. Mesej WhatsApp pesakit akan muncul di sini." }));
@@ -99,10 +108,15 @@ function renderList() {
         "aria-label": `${displayName(chat)}${chat.belumBaca ? `, ${chat.belumBaca} belum dibaca` : ""}`,
       }, [
         avatar(chat),
-        el("span", { class: "name", text: displayName(chat) }),
+        el("span", { class: "name" }, [
+          chat.pin ? el("span", { class: "pinned", text: "📌", title: "Dipin", "aria-label": "Dipin" }) : null,
+          document.createTextNode(displayName(chat)),
+        ]),
         el("span", { class: "time", text: last ? shortWhen(last.ts) : "" }),
         preview,
         el("span", { class: "meta" }, [
+          chat.label[0] ? labelChip(chat.label[0]) : null,
+          chat.label.length > 1 ? el("span", { class: "lbl-lagi", text: `+${chat.label.length - 1}`, title: chat.label.slice(1).join(", ") }) : null,
           chat.stafAktif ? el("span", { class: "pill", text: "Staf" }) : null,
           chat.belumBaca ? el("span", { class: "badge", text: String(chat.belumBaca) }) : null,
         ]),
@@ -119,6 +133,20 @@ function renderList() {
   }
   const unread = state.chats.reduce((sum, c) => sum + (c.belumBaca ? 1 : 0), 0);
   document.title = `${unread ? `(${unread}) ` : ""}Peti masuk · chatyclinic`;
+}
+
+function renderFilters() {
+  const ada = new Set(state.chats.flatMap((c) => c.label));
+  const pilihan = [["semua", "Semua"], ["belum", "Belum dibaca"], ["pin", "Dipin"], ...LABELS.filter((l) => ada.has(l)).map((l) => [l, l])];
+  if (!pilihan.some(([k]) => k === state.tapis)) state.tapis = "semua";
+  const key = pilihan.map(([k]) => k).join("|") + `#${state.tapis}`;
+  if ($("filters").dataset.key === key) return;
+  $("filters").dataset.key = key;
+  $("filters").replaceChildren(...pilihan.map(([k, nama]) => {
+    const b = el("button", { type: "button", class: LABELS.includes(k) ? `filter ${labelClass(k)}` : "filter", "aria-pressed": String(state.tapis === k), text: nama });
+    b.addEventListener("click", () => { state.tapis = k; renderList(); });
+    return b;
+  }));
 }
 
 async function loadList() {
@@ -146,6 +174,12 @@ function renderChat() {
   $("chat-mode").textContent = chat.stafAktif ? "Staf sedang balas · bot berhenti" : "Bot sedang menjawab";
   $("chat-mode").className = chat.stafAktif ? "mode staff" : "mode";
   $("toggle-mode").textContent = chat.stafAktif ? "Serah kepada bot" : "Ambil alih";
+  $("pin").setAttribute("aria-pressed", String(chat.pin === true));
+  $("pin").title = chat.pin ? "Nyahpin chat" : "Pin chat";
+  const label = chat.label ?? [];
+  $("chat-labels").hidden = !label.length;
+  $("chat-labels").replaceChildren(...label.map(labelChip));
+  if ($("label-menu").hidden) renderLabelMenu(label);
   $("composer").hidden = !chat.bolehBalas;
   $("closed").hidden = chat.bolehBalas;
 
@@ -399,6 +433,47 @@ $("close-chat").addEventListener("click", () => {
   history.replaceState(null, "", location.pathname + location.search);
   renderList();
 });
+
+async function tanda(change) {
+  if (!state.chat) return;
+  try {
+    const result = await post(`api/inbox/${state.open}/tanda`, change);
+    Object.assign(state.chat, result);
+    renderChat();
+    await loadList();
+  } catch (error) {
+    chatError(error.message);
+  }
+}
+
+function renderLabelMenu(label) {
+  $("label-menu").replaceChildren(el("p", { class: "label-title", text: "Label chat" }), ...LABELS.map((l) => {
+    const box = el("input", { type: "checkbox" });
+    box.checked = label.includes(l);
+    box.addEventListener("change", () => {
+      const pilih = [...$("label-menu").querySelectorAll("input")].flatMap((b, i) => (b.checked ? [LABELS[i]] : []));
+      void tanda({ label: pilih });
+    });
+    return el("label", { class: "label-option" }, [box, el("span", { class: labelClass(l), text: l })]);
+  }));
+}
+
+function tutupLabel() {
+  $("label-menu").hidden = true;
+  $("label-btn").setAttribute("aria-expanded", "false");
+}
+
+$("pin").addEventListener("click", () => void tanda({ pin: !state.chat?.pin }));
+$("label-btn").addEventListener("click", (event) => {
+  event.stopPropagation();
+  const buka = $("label-menu").hidden;
+  if (buka) renderLabelMenu(state.chat?.label ?? []);
+  $("label-menu").hidden = !buka;
+  $("label-btn").setAttribute("aria-expanded", String(buka));
+});
+$("label-menu").addEventListener("click", (event) => event.stopPropagation());
+document.addEventListener("click", tutupLabel);
+document.addEventListener("keydown", (event) => { if (event.key === "Escape") tutupLabel(); });
 
 $("toggle-mode").addEventListener("click", async () => {
   if (!state.chat) return;

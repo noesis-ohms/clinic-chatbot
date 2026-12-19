@@ -209,3 +209,29 @@ test("a bot reply keeps how it was made; the bot's current step shows until it i
   assert.deepEqual(bot!.jejak, jejak);
   assert.equal(staf!.jejak, undefined);
 });
+
+test("staff pin chats to the top and label them; pinned chats are kept past 60 days", async () => {
+  const c = clock();
+  const inbox = new Inbox(null, c.now);
+  inbox.incoming({ id: "a", from: "60111111111", type: "text", text: "Lama" });
+  c.advance(60_000);
+  inbox.incoming({ id: "b", from: "60122222222", type: "text", text: "Baru" });
+  assert.deepEqual(inbox.list().map((x) => x.phone), ["60122222222", "60111111111"]);
+
+  const { base, close } = await listen(createInboxServer({ inbox, token: "rahsia", send: async () => undefined }));
+  const auth = { Authorization: "Bearer rahsia", "Content-Type": "application/json" };
+  try {
+    const res = await fetch(`${base}/chats/60111111111/tanda`, { method: "POST", headers: auth, body: JSON.stringify({ pin: true, label: ["Temujanji", "Bukan label", "Aduan"] }) });
+    assert.deepEqual(await res.json(), { pin: true, label: ["Temujanji", "Aduan"] });
+  } finally {
+    await close();
+  }
+  const [first] = inbox.list();
+  assert.equal(first!.phone, "60111111111");
+  assert.deepEqual(first!.label, ["Temujanji", "Aduan"]);
+  inbox.tanda("60111111111", { label: [] });
+  assert.deepEqual(inbox.list()[0]!.label, []);
+
+  c.advance(61 * 24 * 60 * 60 * 1000);
+  assert.deepEqual(inbox.list().map((x) => x.phone), ["60111111111"]);
+});

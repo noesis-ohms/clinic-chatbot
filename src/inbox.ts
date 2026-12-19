@@ -52,7 +52,14 @@ export interface InboxChat {
   belumBaca: number;
   /** While this is in the future, staff have the chat and the bot does not answer. */
   stafHingga: string | null;
+  /** Pinned chats stay at the top of the list and are not cleared after 60 days. */
+  pin?: boolean;
+  /** Labels staff gave the chat, from LABEL_CHAT. */
+  label?: string[];
 }
+
+/** The labels staff can give a chat. */
+export const LABEL_CHAT = ["Pesakit baru", "Temujanji", "Susulan", "Harga", "Aduan", "Penting", "Selesai"] as const;
 
 export interface ChatSummary {
   phone: string;
@@ -62,6 +69,8 @@ export interface ChatSummary {
   stafAktif: boolean;
   bolehBalas: boolean;
   sedang: Sedang | null;
+  pin: boolean;
+  label: string[];
 }
 
 const MEDIA_LABELS: Record<string, string> = {
@@ -149,6 +158,18 @@ export class Inbox {
     return Boolean(last && this.now() - Date.parse(last) < WINDOW_MS);
   }
 
+  /** Pins or unpins a chat, and sets its labels. Unknown labels are dropped. */
+  tanda(phone: string, change: { pin?: unknown; label?: unknown }): boolean {
+    const chat = this.chats.get(phone);
+    if (!chat) return false;
+    if (typeof change.pin === "boolean") chat.pin = change.pin;
+    if (Array.isArray(change.label)) {
+      chat.label = LABEL_CHAT.filter((l) => (change.label as unknown[]).includes(l));
+    }
+    this.save();
+    return true;
+  }
+
   /** Staff take the chat (the bot goes quiet) or hand it back to the bot. */
   setStaff(phone: string, staff: boolean): boolean {
     const chat = this.chats.get(phone);
@@ -191,8 +212,10 @@ export class Inbox {
         stafAktif: this.staffActive(chat.phone),
         bolehBalas: this.canReply(chat.phone),
         sedang: this.sedangFor(chat.phone),
+        pin: chat.pin === true,
+        label: chat.label ?? [],
       }))
-      .sort((a, b) => (b.akhir?.ts ?? "").localeCompare(a.akhir?.ts ?? ""));
+      .sort((a, b) => Number(b.pin) - Number(a.pin) || (b.akhir?.ts ?? "").localeCompare(a.akhir?.ts ?? ""));
   }
 
   get(phone: string): (InboxChat & { stafAktif: boolean; bolehBalas: boolean; sedang: Sedang | null }) | null {
@@ -220,7 +243,7 @@ export class Inbox {
     let changed = false;
     for (const [phone, chat] of this.chats) {
       const last = chat.mesej.at(-1)?.ts;
-      if (!last || Date.parse(last) < cutoff) {
+      if (!chat.pin && (!last || Date.parse(last) < cutoff)) {
         this.chats.delete(phone);
         changed = true;
       }
@@ -292,7 +315,8 @@ function hasToken(header: string | undefined, token: string): boolean {
   return token.length > 0 && given.length === expected.length && timingSafeEqual(given, expected);
 }
 
-/** GET /chats, GET /chats/:phone, POST /chats/:phone/hantar {teks}, POST /chats/:phone/ambil {staf}, POST /chats/:phone/baca */
+/** GET /chats, GET /chats/:phone, POST /chats/:phone/hantar {teks}, POST /chats/:phone/ambil {staf}, POST /chats/:phone/baca,
+ *  POST /chats/:phone/tanda {pin?, label?} */
 export function createInboxServer(options: InboxServerOptions): Server {
   return createServer(async (req, res) => {
     if (!hasToken(req.headers.authorization, options.token)) return json(res, 401, { ralat: "Ditolak." });
@@ -302,7 +326,7 @@ export function createInboxServer(options: InboxServerOptions): Server {
     if (!cabang) return json(res, 404, { ralat: "Cawangan ini belum ada nombor WhatsApp." });
     const { inbox, send, onStaffReply } = cabang;
     if (url.pathname === "/chats" && req.method === "GET") return json(res, 200, { chats: inbox.list() });
-    const match = /^\/chats\/(\d{6,20})(?:\/(hantar|ambil|baca))?$/.exec(url.pathname);
+    const match = /^\/chats\/(\d{6,20})(?:\/(hantar|ambil|baca|tanda))?$/.exec(url.pathname);
     if (!match) return json(res, 404, { ralat: "Tiada." });
     const [, phone, action] = match as unknown as [string, string, string | undefined];
     const chat = inbox.get(phone);
@@ -315,6 +339,11 @@ export function createInboxServer(options: InboxServerOptions): Server {
     if (action === "baca") {
       inbox.markRead(phone);
       return json(res, 200, { ok: true });
+    }
+    if (action === "tanda") {
+      inbox.tanda(phone, body);
+      const semasa = inbox.get(phone)!;
+      return json(res, 200, { pin: semasa.pin === true, label: semasa.label ?? [] });
     }
     if (action === "ambil") {
       inbox.setStaff(phone, body.staf === true);

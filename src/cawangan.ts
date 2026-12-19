@@ -75,7 +75,9 @@ export function saveCawangan(path: string, senarai: Cawangan[]): void {
 export function cawanganReader(path: string, env: NodeJS.ProcessEnv = process.env): () => Cawangan[] {
   let cache = { key: "", list: [] as Cawangan[] };
   return () => {
-    const key = existsSync(path) ? String(statSync(path).mtimeMs) : "-";
+    // Saves replace the file (tmp + rename), so the inode changes even when two saves share a millisecond.
+    const st = existsSync(path) ? statSync(path) : null;
+    const key = st ? `${st.ino}:${st.mtimeMs}:${st.size}` : "-";
     if (key !== cache.key) cache = { key, list: loadCawangan(path, env) };
     return cache.list;
   };
