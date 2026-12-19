@@ -170,3 +170,9 @@ tr.done td.msg { text-decoration: line-through; text-decoration-color: var(--axi
 .chart svg.tumbuh .seg > :not(:last-child) { transform-box: fill-box; transform-origin: bottom; animation: tumbuh-y 0.6s var(--r-ease) both; }
 .bars.tumbuh .bar { transform-origin: left; animation: tumbuh-x 0.6s var(--r-ease) both; }
 .view .card a { color: var(--r-accent); }
+.tile-action {
+  align-self: flex-start; margin-top: 6px; padding: 5px 10px; border: 1px solid var(--border); border-radius: 8px;
+  background: var(--surface-1); color: inherit; font: inherit; font-size: 12.5px; font-weight: 600; cursor: pointer;
+}
+.tile-action:hover { border-color: var(--r-accent); }
+.tile-action:disabled { opacity: 0.5; cursor: wait; }

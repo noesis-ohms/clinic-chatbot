@@ -1,5 +1,5 @@
 import { timingSafeEqual } from "node:crypto";
-import { readFileSync } from "node:fs";
+import { readFileSync, renameSync, writeFileSync } from "node:fs";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import { isIP } from "node:net";
 import { parseArgs } from "node:util";
@@ -199,12 +199,23 @@ export function createDashboardServer({
     setInterval(() => void segerakKini(), ROSTER_SETIAP_MS).unref();
   }
   // Many staff open the dashboard at once: the same numbers are worked out once per new message, per minute.
+  // Errors staff marked as dealt with, up to a time, per branch.
+  const ralatPath = (cab: Cab) => `${cab.laluan.data}/ralat-selesai.json`;
+  const ralatSelesai = (cab: Cab): { hingga: string; oleh: string } | null => {
+    try {
+      const v = JSON.parse(readFileSync(ralatPath(cab), "utf8")) as { hingga?: unknown; oleh?: unknown };
+      return typeof v.hingga === "string" ? { hingga: v.hingga, oleh: String(v.oleh ?? "") } : null;
+    } catch {
+      return null;
+    }
+  };
   const statsFor = (cab: Cab, range: RangeKey) => {
     const records = cab.readLog();
-    const key = `${records.length}:${Math.floor(Date.now() / 60_000)}`;
+    const hingga = ralatSelesai(cab)?.hingga ?? null;
+    const key = `${records.length}:${Math.floor(Date.now() / 60_000)}:${hingga}`;
     const hit = cab.statsCache.get(range);
     if (hit?.key === key) return hit.stats;
-    const stats = computeStats(records, team.agents, range);
+    const stats = computeStats(records, team.agents, range, new Date(), hingga);
     cab.statsCache.set(range, { key, stats });
     return stats;
   };
@@ -410,6 +421,16 @@ export function createDashboardServer({
       return sendJson(res, 404, { ralat: "Tiada." });
     }
 
+    // ---------- Errors dealt with ----------
+    if (url.pathname === "/api/ralat/selesai" && req.method === "POST") {
+      if (!boleh(user.peranan, "latih")) return sendJson(res, 403, { ralat: "Hanya pengurus dan master admin boleh tandakan ralat selesai." });
+      if (!fromDashboard(req)) return sendJson(res, 403, { ralat: "Ditolak." });
+      const tmp = `${ralatPath(cab)}.tmp`;
+      writeFileSync(tmp, JSON.stringify({ hingga: new Date().toISOString(), oleh: user.nama }), { mode: 0o600 });
+      renameSync(tmp, ralatPath(cab));
+      return sendJson(res, 200, { ok: true });
+    }
+
     // ---------- Staff checklist ----------
     const kesMatch = /^\/api\/kes\/([\w-]{1,80})$/.exec(url.pathname);
     if (kesMatch && req.method === "POST") {
@@ -552,7 +573,7 @@ export function createDashboardServer({
       const stats = statsFor(cab, range);
       const flagged = stats.flagged.map((row) => ({ ...row, status: kes.get(row.conversationId) }));
       res.writeHead(200, { ...SECURITY_HEADERS, "Content-Type": "application/json; charset=utf-8" });
-      res.end(JSON.stringify({ ...stats, flagged, kadar }));
+      res.end(JSON.stringify({ ...stats, flagged, kadar, ralatSelesai: ralatSelesai(cab) }));
       return;
     }
     sendFile(res, url.pathname);

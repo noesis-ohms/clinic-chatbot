@@ -28,6 +28,8 @@ export interface Stats {
     perluStaf: number;
     refusals: number;
     errors: number;
+    /** Errors staff marked as dealt with (Tandakan selesai): not in `errors`. */
+    errorsSelesai: number;
     fallbacks: number;
     avgLatencyMs: number | null;
     costUsd: number;
@@ -63,7 +65,7 @@ export function costUsd(usage: ChatRecord["usage"], model?: string): number {
   );
 }
 
-export function computeStats(records: readonly ChatRecord[], agents: Agent[], range: RangeKey, now = new Date()): Stats {
+export function computeStats(records: readonly ChatRecord[], agents: Agent[], range: RangeKey, now = new Date(), ralatHingga: string | null = null): Stats {
   const today = malaysiaDate(now);
   const days = range === "today" ? 1 : range === "7d" ? 7 : range === "30d" ? 30 : null;
   const firstDay = days ? addDays(today, -(days - 1)) : null;
@@ -99,7 +101,8 @@ export function computeStats(records: readonly ChatRecord[], agents: Agent[], ra
       maklumatTiada: answered.filter((record) => record.maklumatTiada).length,
       perluStaf: answered.filter((record) => record.perluStaf).length,
       refusals: answered.filter((record) => record.refusal).length,
-      errors: inRange.length - answered.length,
+      errors: inRange.filter((record) => record.error && !(ralatHingga && record.ts <= ralatHingga)).length,
+      errorsSelesai: inRange.filter((record) => record.error && ralatHingga && record.ts <= ralatHingga).length,
       fallbacks: answered.filter((record) => record.fallbackUsed).length,
       avgLatencyMs: latencies.length ? Math.round(latencies.reduce((sum, ms) => sum + ms, 0) / latencies.length) : null,
       costUsd: inRange.reduce((sum, record) => sum + costUsd(record.usage, record.model), 0),

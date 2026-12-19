@@ -145,3 +145,27 @@ test("dashboard: add Tropika, then its stats, FAQ and report are its own", async
     await new Promise<void>((resolve) => server.close(() => resolve()));
   }
 });
+
+test("dashboard: errors marked as dealt with leave the count; new ones count again", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "cw-"));
+  const logPath = join(dir, "chat-log.jsonl");
+  const ralat = (ts: string): ChatRecord => ({ ...rekod("x"), ts, agentId: "", reply: "", error: "WhatsApp send failed (401)" });
+  appendRecord(logPath, ralat(new Date(Date.now() - 60_000).toISOString()));
+  const server = createDashboardServer({ logPath, team: loadAgentTeam("agents"), dataDir: dir, kesPath: null, usersPath: null });
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+  const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+  try {
+    assert.equal((await (await fetch(`${base}/api/stats?range=all`)).json()).totals.errors, 1);
+    assert.equal((await fetch(`${base}/api/ralat/selesai`, { method: "POST", body: "{}" })).status, 403);
+    assert.equal((await fetch(`${base}/api/ralat/selesai`, { method: "POST", headers: JSON_POST, body: "{}" })).status, 200);
+    let stats = await (await fetch(`${base}/api/stats?range=all`)).json();
+    assert.equal(stats.totals.errors, 0);
+    assert.equal(stats.totals.errorsSelesai, 1);
+    assert.equal(stats.ralatSelesai.oleh, "Tempatan");
+    appendRecord(logPath, ralat(new Date(Date.now() + 1_000).toISOString()));
+    stats = await (await fetch(`${base}/api/stats?range=all`)).json();
+    assert.equal(stats.totals.errors, 1);
+  } finally {
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+  }
+});

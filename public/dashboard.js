@@ -116,9 +116,33 @@ function renderOverview(stats) {
     tile("Tiada dalam FAQ", numberFormat.format(t.maklumatTiada), "Soalan yang bot tak dapat jawab", null, "#soalan"),
     tile("Purata masa balas", latency, "Dari soalan hingga balasan"),
     tile("Anggaran kos API", `RM ${(t.costUsd * stats.kadar.myr).toFixed(2)}`, notaKadar(t.costUsd, stats.kadar)),
-    tile("Ralat dan ditolak", numberFormat.format(t.errors + t.refusals),
-      `${t.errors} ralat API, ${t.refusals} ditolak, ${t.fallbacks} guna model sandaran`),
+    tileRalat(stats),
   );
+}
+
+/** Errors and refusals, with "Tandakan selesai" once staff have dealt with the errors. */
+function tileRalat(stats) {
+  const t = stats.totals;
+  const selesai = t.errorsSelesai ? `, ${t.errorsSelesai} selesai` : "";
+  const node = tile("Ralat dan ditolak", numberFormat.format(t.errors + t.refusals),
+    `${t.errors} ralat${selesai}, ${t.refusals} ditolak, ${t.fallbacks} guna model sandaran`,
+    t.errors > 0 ? { level: "warning", text: "Belum disemak" } : null);
+  if (t.errors > 0 && bolehTandaRalat) {
+    const button = el("button", { type: "button", class: "tile-action", text: "Tandakan selesai" });
+    button.addEventListener("click", async () => {
+      if (!confirm(`Tandakan ${t.errors} ralat sebagai selesai? Ralat baru selepas ini akan dikira semula.`)) return;
+      button.disabled = true;
+      const response = await fetch("api/ralat/selesai", { method: "POST", headers: { "Content-Type": "application/json", "X-Dashboard": "1" }, body: "{}" });
+      if (!response.ok) {
+        button.disabled = false;
+        alert((await response.json().catch(() => ({}))).ralat || "Tidak dapat disimpan.");
+        return;
+      }
+      load();
+    });
+    node.append(button);
+  }
+  return node;
 }
 
 // ---------- Daily stacked columns ----------
@@ -417,6 +441,13 @@ function render(stats) {
   const label = RANGES.find(([key]) => key === stats.range)?.[1] ?? "";
   $("updated").textContent = `${label} · dikemas kini ${whenFormat.format(new Date(stats.generatedAt))}`;
 }
+
+// Managers and master admins may mark errors as dealt with.
+let bolehTandaRalat = false;
+window.saya.then((me) => {
+  bolehTandaRalat = Boolean(me?.bolehLatih);
+  if (latest && bolehTandaRalat) renderOverview(latest);
+});
 
 async function load() {
   const content = $("content");

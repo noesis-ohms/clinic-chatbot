@@ -42,7 +42,7 @@ test("totals, per-day rows and lists follow the chosen range", () => {
   assert.equal(week.perDay.at(-2)!.byAgent["kak-nina"], 1);
   assert.deepEqual(
     { ...week.totals, costUsd: undefined },
-    { conversations: 2, messages: 3, kecemasan: 1, maklumatTiada: 1, perluStaf: 1, refusals: 0, errors: 1, fallbacks: 0, avgLatencyMs: 2000, costUsd: undefined },
+    { conversations: 2, messages: 3, kecemasan: 1, maklumatTiada: 1, perluStaf: 1, refusals: 0, errors: 1, errorsSelesai: 0, fallbacks: 0, avgLatencyMs: 2000, costUsd: undefined },
   );
   assert.equal(week.totals.costUsd, 8);
   assert.deepEqual(week.gaps.map((g) => g.question), ["Ada panel X?"]);
