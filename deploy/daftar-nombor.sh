@@ -5,8 +5,8 @@
 # Uses WHATSAPP_TOKEN from .env. The PIN is typed hidden and is not stored.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-token=$(grep '^WHATSAPP_TOKEN=' .env | cut -d= -f2-)
-ver=$(grep '^WHATSAPP_API_VERSION=' .env | cut -d= -f2-); ver=${ver:-v23.0}
+token=$(grep '^WHATSAPP_TOKEN=' .env | cut -d= -f2- || true)
+ver=$(grep '^WHATSAPP_API_VERSION=' .env | cut -d= -f2- || true); ver=${ver:-v23.0}
 [ -n "$token" ] || { echo "WHATSAPP_TOKEN tiada dalam .env. Jalankan deploy/setup-whatsapp.sh dahulu."; exit 1; }
 api="https://graph.facebook.com/$ver"
 auth="Authorization: Bearer $token"
