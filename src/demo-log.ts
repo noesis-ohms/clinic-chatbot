@@ -11,7 +11,7 @@ const { values } = parseArgs({ options: { out: { type: "string", default: "data/
 
 type Sample = Pick<ChatRecord, "agentId" | "question" | "reply"> & Partial<Pick<ChatRecord, "kecemasan" | "maklumatTiada" | "perluStaf">>;
 const SAMPLES: Sample[] = [
-  { agentId: "kak-liza", question: "(contoh) Assalamualaikum, klinik buka hari Sabtu?", reply: "(contoh) Waalaikumussalam, saya Kak Liza, pembantu automatik klinik. Hari Sabtu klinik buka pagi." },
+  { agentId: "kak-liza", question: "(contoh) Assalamualaikum, klinik buka hari Sabtu?", reply: "(contoh) Waalaikumussalam, saya Kak Liza dari klinik. Hari Sabtu klinik buka pagi." },
   { agentId: "kak-liza", question: "(contoh) Klinik dekat dengan masjid mana?", reply: "(contoh) Maaf, akak tiada maklumat itu. Boleh hubungi klinik.", maklumatTiada: true },
   { agentId: "kak-liza", question: "(contoh) Ada parking tak?", reply: "(contoh) Ada tempat letak kereta di hadapan klinik." },
   { agentId: "en-razak", question: "(contoh) Nak buat appointment esok pagi", reply: "(contoh) Okay, sila WhatsApp nombor klinik untuk temujanji.", perluStaf: true },
