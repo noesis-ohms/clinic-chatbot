@@ -112,7 +112,8 @@ button:focus-visible, a:focus-visible, textarea:focus-visible, input:focus-visib
 .hint { max-width: 760px; margin: 6px auto 0; font-size: 12px; color: var(--text-secondary); text-align: center; }
 
 /* ---------- Editors ---------- */
-.editor { display: flex; flex-direction: column; gap: 12px; }
+.editor { display: flex; flex-direction: column; justify-content: flex-start; gap: 12px; }
+.editor > * { flex: none; }
 .editor-head { display: flex; justify-content: space-between; align-items: flex-end; gap: 12px; flex-wrap: wrap; }
 .editor-actions { display: flex; gap: 8px; }
 .code { width: 100%; min-height: 60vh; font: 13.5px/1.55 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; color: var(--text-primary); background: var(--surface-1); border: 1px solid var(--border); border-radius: 10px; padding: 14px; resize: vertical; }
@@ -170,19 +171,66 @@ h3 { font-size: 13px; font-weight: 600; margin: 18px 0 6px; color: var(--text-se
   .welcome h1 { font-size: 24px; }
   .code { min-height: 50vh; }
 }
-/* Price list upload, in the FAQ tab. */
-.harga { border: 1px solid var(--border); border-radius: 12px; background: var(--surface-1); }
-.harga summary { cursor: pointer; padding: 12px 14px; font-weight: 600; font-size: 14.5px; }
-.harga-isi { display: flex; flex-direction: column; gap: 12px; padding: 0 14px 14px; }
-.harga-isi p { margin: 0; }
-.harga-borang { display: flex; flex-wrap: wrap; gap: 12px 18px; align-items: flex-end; }
-.harga-borang label { display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: var(--text-secondary); }
-.harga-borang select, .harga-borang input[type="file"] { font: inherit; font-size: 14px; color: var(--text); }
-.harga-borang select { padding: 7px 10px; border: 1px solid var(--border); border-radius: 8px; background: var(--page); }
-.harga-jadual { width: 100%; border-collapse: collapse; font-size: 13.5px; margin-top: 8px; }
-.harga-jadual th { text-align: left; font-weight: 600; color: var(--text-secondary); font-size: 12px; padding: 6px 8px; border-bottom: 1px solid var(--border); }
-.harga-jadual td { padding: 6px 8px; border-bottom: 1px solid var(--border); vertical-align: top; }
-.harga-jadual td:last-child { white-space: nowrap; font-variant-numeric: tabular-nums; }
+/* ---------- FAQ: price card, panels, tools ---------- */
+.kad { border: 1px solid var(--border); border-radius: 12px; background: var(--surface-1); padding: 14px 16px; display: flex; flex-direction: column; gap: 10px; }
+.kad[hidden] { display: none; }
+.kad h3 { margin: 0; font-size: 15px; color: var(--text-primary); }
+.kad p { margin: 0; }
+.kad-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; }
+.harga-baris { display: flex; flex-direction: column; }
+.harga-satu { display: flex; align-items: center; justify-content: space-between; gap: 8px 16px; flex-wrap: wrap; padding: 10px 0; border-top: 1px solid var(--border); }
+.harga-info { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.harga-info .subtle { font-size: 13px; }
+.harga-butang { display: flex; gap: 8px; flex-wrap: wrap; }
+.panel { border-color: var(--series-1); box-shadow: 0 2px 12px rgba(0, 0, 0, 0.06); }
+.panel-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.btn.ikon { width: 34px; height: 34px; padding: 0; display: inline-flex; align-items: center; justify-content: center; font-size: 18px; line-height: 1; flex: none; }
+.harga-borang { display: flex; flex-wrap: wrap; gap: 12px 16px; align-items: stretch; }
+.harga-borang > label { display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: var(--text-secondary); }
+.harga-borang select { font: inherit; font-size: 14px; color: var(--text-primary); padding: 8px 10px; border: 1px solid var(--border); border-radius: 8px; background: var(--page); }
+.pilih-fail { position: relative; flex: 1; min-width: 220px; border: 1.5px dashed var(--axis); border-radius: 10px; background: var(--page); padding: 10px 14px; cursor: pointer; justify-content: center; }
+.pilih-fail:hover, .pilih-fail:focus-within { border-color: var(--series-1); }
+.pilih-teks { display: flex; flex-direction: column; gap: 2px; color: var(--text-primary); font-size: 14px; }
+.pilih-teks .subtle { font-size: 12.5px; overflow-wrap: anywhere; }
+.pilih-fail input { position: absolute; inset: 0; opacity: 0; cursor: pointer; width: 100%; }
 #harga-pratonton { display: flex; flex-direction: column; gap: 10px; }
 #harga-pratonton[hidden] { display: none; }
-#harga-guna { align-self: flex-start; }
+.ringkas { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; font-size: 13px; }
+.pil { border: 1px solid var(--border); border-radius: 999px; padding: 2px 10px; font-weight: 600; background: var(--page); }
+.nota-ai { font-size: 13.5px; padding: 8px 12px; border-radius: 8px; border-left: 3px solid var(--series-1); background: var(--page); }
+.nota-ai[hidden] { display: none; }
+.panel-aksi { display: flex; flex-wrap: wrap; gap: 8px; }
+
+/* The price table: search and filter, then a scrolling box with a sticky header. */
+.jadual-alat { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; margin-bottom: 8px; }
+.jadual-alat input, .jadual-alat select { font: inherit; font-size: 14px; color: var(--text-primary); background: var(--page); border: 1px solid var(--border); border-radius: 8px; padding: 7px 10px; }
+.jadual-alat input { flex: 1; min-width: 160px; }
+.jadual-alat select { max-width: 100%; }
+.jadual-alat .subtle { font-size: 12.5px; }
+.jadual-skrol { max-height: min(55vh, 520px); overflow: auto; border: 1px solid var(--border); border-radius: 10px; background: var(--surface-1); overscroll-behavior: contain; }
+.harga-jadual { width: 100%; border-collapse: collapse; font-size: 13.5px; }
+.harga-jadual thead th { position: sticky; top: 0; z-index: 1; background: var(--surface-1); text-align: left; font-weight: 600; color: var(--text-secondary); font-size: 12px; padding: 8px 12px; box-shadow: inset 0 -1px 0 var(--border); }
+.harga-jadual td { padding: 7px 12px; border-top: 1px solid var(--border); vertical-align: top; overflow-wrap: anywhere; }
+.harga-jadual .rm, .harga-jadual thead th:last-child { text-align: right; }
+.harga-jadual .rm { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.harga-jadual tr.kump th { text-align: left; font-size: 12px; font-weight: 700; letter-spacing: 0.02em; color: var(--text-secondary); background: var(--page); padding: 6px 12px; border-top: 1px solid var(--border); }
+.harga-jadual tr.boleh { cursor: pointer; }
+.harga-jadual tr.boleh:hover, .harga-jadual tr.boleh:focus-visible { background: var(--side); outline: none; }
+
+/* Sections and search above the FAQ text. */
+.faq-alat { display: flex; flex-direction: column; gap: 8px; position: sticky; top: 0; z-index: 2; background: var(--page); padding: 8px 0; }
+.bab { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: thin; padding-bottom: 2px; }
+.chip.kecil { font-size: 13px; padding: 5px 11px; white-space: nowrap; flex: none; }
+.cari { display: flex; align-items: center; gap: 6px; }
+.cari input { flex: 1; min-width: 0; font: inherit; font-size: 14px; color: var(--text-primary); background: var(--surface-1); border: 1px solid var(--border); border-radius: 8px; padding: 7px 10px; }
+.cari-n { font-size: 12.5px; min-width: 4.5em; text-align: right; white-space: nowrap; }
+.ukur { position: absolute; left: -9999px; top: 0; visibility: hidden; height: auto; min-height: 0; white-space: pre-wrap; overflow-wrap: break-word; }
+
+@media (max-width: 760px) {
+  .kad { padding: 12px; }
+  .harga-satu { align-items: stretch; flex-direction: column; }
+  .harga-butang .btn { flex: 1; }
+  .harga-borang > label:first-child { flex: 1 1 100%; }
+  .jadual-skrol { max-height: 60vh; }
+  .faq-alat { position: static; padding: 0; }
+}

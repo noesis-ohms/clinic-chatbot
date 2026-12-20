@@ -1,4 +1,4 @@
-import { timingSafeEqual } from "node:crypto";
+import { randomUUID, timingSafeEqual } from "node:crypto";
 import { readFileSync, renameSync, writeFileSync } from "node:fs";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import { isIP } from "node:net";
@@ -14,7 +14,8 @@ import { DEFAULT_KES_PATH, KesStore } from "./kes.ts";
 import {
   Akaun, awam, boleh, clearCookie, DEFAULT_USERS_PATH, LoginLimiter, makeSession, readSession, sessionCookie, sessionSecret, type Pengguna,
 } from "./pengguna.ts";
-import { bacaHarga, bacaJadual, kemasFaq, MAX_FAIL_HARGA, type JenisHarga } from "./harga.ts";
+import { bacaHarga, bacaHargaAi, bacaJadual, jadualSebagaiTeks, kemasFaq, MAX_FAIL_HARGA, type BahanHarga, type HasilHarga, type JenisHarga } from "./harga.ts";
+import { jenisSebenar } from "./media.ts";
 import { formatPrice } from "./import-harga.ts";
 import { bulanAda, CAJ_LALAI, laporanBulan, SERVER_LALAI } from "./laporan.ts";
 import { ambilKadar, KADAR_SETIAP_MS, loadKadar, saveKadar } from "./kadar.ts";
@@ -91,6 +92,8 @@ export interface DashboardOptions {
   baseDir?: string;
   /** The "Latih bot" assistant. Missing when no Claude API key is set. */
   latih?: (turns: unknown, cawangan: Laluan) => Promise<LatihReply>;
+  /** Claude reads a price list the column finder can't (PDFs, photos, odd sheets). */
+  bacaHargaAi?: (bahan: BahanHarga, jenis: JenisHarga) => Promise<HasilHarga>;
   /** The doctor roster file (src/roster.ts). Default: <dataDir>/roster.json. */
   rosterPath?: string;
   /** KlinikOS's roster feed. When set, the roster is fetched now and then every 30 minutes. */
@@ -206,9 +209,11 @@ export async function runSuggest(otakPath: string, suggest: () => Promise<OtakIt
 
 export function createDashboardServer({
   logPath, team, password, otakPath = DEFAULT_OTAK_PATH, suggest, inbox, dataDir = "data", baseDir = ".", latih,
-  usersPath = DEFAULT_USERS_PATH, secret, kesPath = DEFAULT_KES_PATH, rosterPath = `${dataDir}/roster.json`, klinikos, kadarFetch = null, analisa,
+  usersPath = DEFAULT_USERS_PATH, secret, kesPath = DEFAULT_KES_PATH, rosterPath = `${dataDir}/roster.json`, klinikos, kadarFetch = null, analisa, bacaHargaAi: ai,
 }: DashboardOptions): Server {
   let suggesting = false;
+  // Price lists read but not yet saved: Guna saves exactly what the preview showed, without reading again.
+  const drafHarga = new Map<string, { cawangan: string; jenis: JenisHarga; hasil: HasilHarga; tamat: number }>();
   let menganalisa = false;
   // Branches (src/cawangan.ts): each request names one with ?cawangan=<id>; without it, the main branch.
   const cawanganPath = `${dataDir}/cawangan.json`;
@@ -579,34 +584,64 @@ export function createDashboardServer({
       if (error) return sendJson(res, 400, { ralat: error });
       return sendJson(res, 200, { ok: true });
     }
-    // A price list (Excel or CSV) for the FAQ: first a preview, then, with guna, saved as a new FAQ version.
+    // A price list for the FAQ: first read and shown as a draft, then, with its id, saved as a new FAQ version.
     if (url.pathname === "/api/harga" && req.method === "POST") {
       if (!fromDashboard(req)) return sendJson(res, 403, { ralat: "Ditolak." });
       const body = await readJson(req, Math.ceil(MAX_FAIL_HARGA * 1.4));
       if (!body) return sendJson(res, 400, { ralat: "Fail terlalu besar (had 4 MB) atau data tidak sah." });
-      const jenis = body.jenis === "ubat" ? "ubat" : body.jenis === "servis" ? "servis" : null;
+      const jenis: JenisHarga | null = body.jenis === "ubat" ? "ubat" : body.jenis === "servis" ? "servis" : null;
       if (!jenis) return sendJson(res, 400, { ralat: "Pilih jenis harga." });
+      const nama = String(body.nama ?? "");
       const data = Buffer.from(typeof body.data === "string" ? body.data : "", "base64");
       if (!data.length || data.length > MAX_FAIL_HARGA) return sendJson(res, 400, { ralat: "Fail kosong atau terlalu besar (had 4 MB)." });
-      let hasil;
+      let hasil: HasilHarga;
       try {
-        hasil = bacaHarga(await bacaJadual(String(body.nama ?? ""), data), jenis as JenisHarga, cab.cawangan.nama);
+        if (/\.(pdf|png|jpe?g|webp)$/i.test(nama)) {
+          if (!ai) return sendJson(res, 400, { ralat: "Untuk PDF atau gambar, dashboard perlukan kunci Claude API. Guna Excel atau CSV dahulu." });
+          const mime = data.subarray(0, 5).toString("latin1") === "%PDF-" ? "application/pdf" : jenisSebenar(data);
+          if (!mime || mime === "image/gif") return sendJson(res, 400, { ralat: "Fail ini bukan PDF atau gambar yang boleh dibaca." });
+          hasil = await ai({ mime, data: data.toString("base64") }, jenis);
+        } else {
+          const rows = await bacaJadual(nama, data);
+          if (body.ai === true && ai) hasil = await ai({ teks: jadualSebagaiTeks(rows) }, jenis);
+          else {
+            try {
+              hasil = bacaHarga(rows, jenis, cab.cawangan.nama);
+              if (!hasil.lines.length) throw new Error("Tak jumpa harga");
+            } catch (error) {
+              // Columns the finder can't read: Claude reads the sheet instead, when it can.
+              const message = error instanceof Error ? error.message : "";
+              if (!ai || !/^Tak jumpa/.test(message)) throw error;
+              hasil = await ai({ teks: jadualSebagaiTeks(rows) }, jenis);
+            }
+          }
+        }
       } catch (error) {
         const message = error instanceof Error ? error.message : "";
+        if (!/^(Fail|Hanya|Tak|Tiada|Senarai)/.test(message)) console.error(`Price list not read: ${message}`);
         // Our own messages are in Malay; anything else is a file the reader could not open.
-        return sendJson(res, 400, { ralat: /^(Fail|Hanya|Tak|Tiada)/.test(message) ? message : "Fail ini tak dapat dibaca. Cuba simpan semula sebagai .xlsx atau .csv." });
+        return sendJson(res, 400, { ralat: /^(Fail|Hanya|Tak|Tiada|Senarai)/.test(message) ? message : "Fail ini tak dapat dibaca. Cuba simpan semula sebagai .xlsx atau .csv." });
       }
       if (!hasil.lines.length) return sendJson(res, 400, { ralat: "Tiada baris harga yang boleh digunakan dalam fail ini." });
-      const kumpulan = [...new Set(hasil.lines.map((l) => l.group))].map((nama) => ({ nama, n: hasil.lines.filter((l) => l.group === nama).length }));
-      const dilangkau = hasil.skipped.reduce<Record<string, number>>((acc, s) => ({ ...acc, [s.reason]: (acc[s.reason] ?? 0) + 1 }), {});
-      if (body.guna === true) {
-        const error = saveKandungan("faq", paths("faq"), kemasFaq(readKandungan(paths("faq")).teks, jenis as JenisHarga, hasil.lines));
-        if (error) return sendJson(res, 400, { ralat: error });
-      }
+      const id = randomUUID();
+      for (const [k, d] of drafHarga) if (d.tamat < Date.now() || drafHarga.size > 20) drafHarga.delete(k);
+      drafHarga.set(id, { cawangan: cab.cawangan.id, jenis, hasil, tamat: Date.now() + 30 * 60_000 });
+      const kumpulan = [...new Set(hasil.lines.map((l) => l.group))].map((n) => ({ nama: n, n: hasil.lines.filter((l) => l.group === n).length }));
+      const dilangkau = hasil.skipped.reduce<Record<string, number>>((acc, x) => ({ ...acc, [x.reason]: (acc[x.reason] ?? 0) + 1 }), {});
       return sendJson(res, 200, {
-        format: hasil.format, baris: hasil.lines.length, kumpulan, dilangkau, disimpan: body.guna === true,
-        contoh: hasil.lines.slice(0, 12).map((l) => ({ kumpulan: l.group, nama: l.name, harga: formatPrice(l.min, l.max), unit: l.unit ?? "" })),
+        id, jenis, format: hasil.format, baris: hasil.lines.length, kumpulan, dilangkau, bolehAi: Boolean(ai),
+        senarai: hasil.lines.map((l) => ({ kumpulan: l.group, nama: l.name, harga: formatPrice(l.min, l.max), unit: l.unit ?? "" })),
       });
+    }
+    if (url.pathname === "/api/harga/guna" && req.method === "POST") {
+      if (!fromDashboard(req)) return sendJson(res, 403, { ralat: "Ditolak." });
+      const body = await readJson(req);
+      const draf = drafHarga.get(String(body?.id ?? ""));
+      if (!draf || draf.tamat < Date.now() || draf.cawangan !== cab.cawangan.id) return sendJson(res, 400, { ralat: "Pratonton sudah tamat. Pilih fail sekali lagi." });
+      const error = saveKandungan("faq", paths("faq"), kemasFaq(readKandungan(paths("faq")).teks, draf.jenis, draf.hasil.lines));
+      if (error) return sendJson(res, 400, { ralat: error });
+      drafHarga.delete(String(body?.id));
+      return sendJson(res, 200, { ok: true, baris: draf.hasil.lines.length });
     }
     if (url.pathname === "/api/latih" && req.method === "POST") {
       if (!fromDashboard(req)) return sendJson(res, 403, { ralat: "Ditolak." });
@@ -784,6 +819,7 @@ if (import.meta.main) {
       : undefined,
     kadarFetch: fetch,
     analisa,
+    bacaHargaAi: client ? (bahan, jenis) => bacaHargaAi(client, model, bahan, jenis) : undefined,
   });
   if (suggest) {
     // Once a week for each branch, by itself: checked every 6 hours, so a restart doesn't skip a week.

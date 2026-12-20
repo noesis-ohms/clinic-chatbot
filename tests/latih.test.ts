@@ -107,6 +107,10 @@ test("dashboard: edit, apply a proposal, undo, and the assistant needs a key", a
   const server = createDashboardServer({
     logPath: join(root, "log.jsonl"), team: loadAgentTeam("agents"), dataDir: data, baseDir: root,
     latih: async () => ({ balasan: "Okay.", cadangan: [] }),
+    bacaHargaAi: async (bahan) => ({
+      format: "ai", skipped: [],
+      lines: [{ group: "Imbasan", name: "teks" in bahan ? "Scan dari jadual" : `Scan dari ${bahan.mime}`, min: 90, max: 90 }],
+    }),
   });
   const off = createDashboardServer({ logPath: join(root, "log.jsonl"), team: loadAgentTeam("agents"), dataDir: data, baseDir: root });
   await Promise.all([server, off].map((s) => new Promise<void>((resolve) => s.listen(0, "127.0.0.1", resolve))));
@@ -129,18 +133,30 @@ test("dashboard: edit, apply a proposal, undo, and the assistant needs a key", a
     assert.equal((await post(`${base}/api/kandungan/faq/pulih`, { id: faq.sejarah[0].id })).status, 200);
     assert.match((await (await fetch(`${base}/api/kandungan/faq`)).json()).teks, /8\.30 pagi/);
 
-    // A price list: a preview first, then saved into the FAQ as a new version.
+    // A price list: a preview first, then saved into the FAQ, as a new version, by the preview's id.
     const csv = Buffer.from("Nama,Harga\nFBC,25\nScan perut,80\n").toString("base64");
     const semak = await post(`${base}/api/harga`, { nama: "harga.csv", jenis: "servis", data: csv });
     assert.equal(semak.status, 200);
     const pratonton = await semak.json();
-    assert.deepEqual([pratonton.baris, pratonton.disimpan, pratonton.contoh[0].harga], [2, false, "RM25"]);
+    assert.deepEqual([pratonton.baris, pratonton.format, pratonton.senarai[0].harga, pratonton.senarai.length], [2, "biasa", "RM25", 2]);
     assert.doesNotMatch((await (await fetch(`${base}/api/kandungan/faq`)).json()).teks, /FBC/);
-    assert.equal((await post(`${base}/api/harga`, { nama: "harga.csv", jenis: "servis", data: csv, guna: true })).status, 200);
+    assert.equal((await post(`${base}/api/harga/guna`, { id: "tiada" })).status, 400);
+    assert.equal((await post(`${base}/api/harga/guna`, { id: pratonton.id })).status, 200);
+    assert.equal((await post(`${base}/api/harga/guna`, { id: pratonton.id })).status, 400, "a draft is used once");
     const selepas = await (await fetch(`${base}/api/kandungan/faq`)).json();
     assert.match(selepas.teks, /- FBC: RM25/);
     assert.match(selepas.teks, /8\.30 pagi/);
-    assert.equal((await post(`${base}/api/harga`, { nama: "x.pdf", jenis: "servis", data: csv })).status, 400);
+
+    // Columns it can't find, a PDF or a photo: Claude reads them. Without a key, only Excel and CSV.
+    const pelik = Buffer.from("Perkara;Ringgit\nScan;90\n").toString("base64");
+    assert.equal((await (await post(`${base}/api/harga`, { nama: "x.csv", jenis: "servis", data: pelik })).json()).senarai[0].nama, "Scan dari jadual");
+    const pdf = Buffer.from("%PDF-1.4 senarai").toString("base64");
+    const dariPdf = await (await post(`${base}/api/harga`, { nama: "harga.pdf", jenis: "servis", data: pdf })).json();
+    assert.deepEqual([dariPdf.format, dariPdf.senarai[0].nama], ["ai", "Scan dari application/pdf"]);
+    assert.equal((await post(`${base}/api/harga`, { nama: "harga.pdf", jenis: "servis", data: csv })).status, 400, "not really a PDF");
+    assert.equal((await post(`${offBase}/api/harga`, { nama: "harga.pdf", jenis: "servis", data: pdf })).status, 400);
+    assert.equal((await post(`${offBase}/api/harga`, { nama: "x.csv", jenis: "servis", data: pelik })).status, 400);
+    assert.equal((await post(`${base}/api/harga`, { nama: "x.doc", jenis: "servis", data: csv })).status, 400);
     assert.equal((await post(`${base}/api/harga`, { nama: "harga.csv", jenis: "servis", data: csv }, { "Content-Type": "application/json" })).status, 403);
 
     assert.equal((await post(`${base}/api/kandungan/gaya`, { teks: "# Gaya\n- Mesra." })).status, 200);
