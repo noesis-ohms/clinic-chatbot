@@ -327,3 +327,38 @@ test("the monthly cost report and the bot's cost are for the owner only, other m
     await close();
   }
 });
+
+test("the owner sees who trained the bot and what they put in; nobody else does", async () => {
+  const { base, close } = await start();
+  try {
+    const owner = cookieOf(await post(base, "/api/masuk/mula", { nama: "Farhan", username: "farhan", password: "kuat12345", kataLaluanLama: "rahsia-lama" }));
+    const admin = await invite(base, owner, "masteradmin", "kedua");
+    const manager = await invite(base, owner, "manager", "ali");
+    const faq = (await (await fetch(`${base}/api/kandungan/faq`, { headers: { Cookie: manager } })).json()).teks as string;
+    assert.equal((await post(base, "/api/kandungan/faq", { teks: `${faq}\n- Parkir percuma di depan klinik.` }, manager)).status, 200);
+    assert.equal((await post(base, "/api/otak", { jenis: "jawapan", soalan: "Ada parkir?", jawapan: "Ada, percuma." }, manager)).status, 201);
+    const lesson = (await (await fetch(`${base}/api/otak`, { headers: { Cookie: admin } })).json()).items[0];
+    assert.equal((await post(base, `/api/otak/${lesson.id}`, { status: "tolak" }, admin)).status, 200);
+    // Saving with nothing changed is not counted.
+    const now = (await (await fetch(`${base}/api/kandungan/faq`, { headers: { Cookie: manager } })).json()).teks;
+    assert.equal((await post(base, "/api/kandungan/faq", { teks: now }, manager)).status, 200);
+
+    for (const cookie of [admin, manager]) {
+      assert.equal((await fetch(`${base}/api/aktiviti`, { headers: { Cookie: cookie } })).status, 403);
+      assert.equal((await fetch(`${base}/aktiviti.html`, { headers: { Cookie: cookie }, redirect: "manual" })).status, 302);
+    }
+    const res = await fetch(`${base}/api/aktiviti?hari=7`, { headers: { Cookie: owner } });
+    assert.equal(res.status, 200);
+    const a = await res.json();
+    assert.equal(a.jumlah, 3);
+    assert.deepEqual(a.orang.map((o: { nama: string; jumlah: number }) => [o.nama, o.jumlah]), [["ALI", 2], ["KEDUA", 1]]);
+    assert.deepEqual(a.senarai.map((x: { jenis: string }) => x.jenis), ["otak_tolak", "otak_tambah", "faq"]);
+    assert.match(a.senarai[2].ringkas, /Parkir percuma/);
+    assert.equal(a.senarai[2].tambah, 1);
+    assert.equal(a.hari.length, 7);
+    assert.equal(a.hari.at(-1).jumlah, 3);
+    assert.equal((await fetch(`${base}/aktiviti.html`, { headers: { Cookie: owner } })).status, 200);
+  } finally {
+    await close();
+  }
+});

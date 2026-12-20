@@ -18,6 +18,7 @@ import { bacaHarga, bacaHargaAi, bacaJadual, jadualSebagaiTeks, kemasFaq, MAX_FA
 import { jenisSebenar } from "./media.ts";
 import { formatPrice } from "./import-harga.ts";
 import { bulanAda, CAJ_LALAI, laporanBulan, SERVER_LALAI } from "./laporan.ts";
+import { bacaAktiviti, bezaBaris, catatAktiviti, ringkasAktiviti, type JenisAktiviti } from "./aktiviti.ts";
 import { ambilKadar, KADAR_SETIAP_MS, loadKadar, saveKadar } from "./kadar.ts";
 import { bacaExcelRoster, gabung, loadRoster, saveRoster, segerakKlinikOS, tarikhMalaysia, type KlinikOSOptions } from "./roster.ts";
 import { computeStats, RANGES, type RangeKey } from "./stats.ts";
@@ -53,6 +54,9 @@ const STATIC_FILES: Record<string, { file: string; type: string }> = {
   "/laporan.html": { file: "laporan.html", type: "text/html; charset=utf-8" },
   "/laporan.css": { file: "laporan.css", type: "text/css; charset=utf-8" },
   "/laporan.js": { file: "laporan.js", type: "text/javascript; charset=utf-8" },
+  "/aktiviti.html": { file: "aktiviti.html", type: "text/html; charset=utf-8" },
+  "/aktiviti.css": { file: "aktiviti.css", type: "text/css; charset=utf-8" },
+  "/aktiviti.js": { file: "aktiviti.js", type: "text/javascript; charset=utf-8" },
   "/cawangan.html": { file: "cawangan.html", type: "text/html; charset=utf-8" },
   "/cawangan.js": { file: "cawangan.js", type: "text/javascript; charset=utf-8" },
   "/analisis.html": { file: "analisis.html", type: "text/html; charset=utf-8" },
@@ -216,7 +220,9 @@ export function createDashboardServer({
 }: DashboardOptions): Server {
   let suggesting = false;
   // Price lists read but not yet saved: Guna saves exactly what the preview showed, without reading again.
-  const drafHarga = new Map<string, { cawangan: string; jenis: JenisHarga; hasil: HasilHarga; tamat: number }>();
+  const drafHarga = new Map<string, { cawangan: string; jenis: JenisHarga; hasil: HasilHarga; tamat: number; nama: string }>();
+  // Who trained the bot and what they put in, for the owner's page (aktiviti.html).
+  const aktivitiPath = `${dataDir}/aktiviti-latih.jsonl`;
   let menganalisa = false;
   // Branches (src/cawangan.ts): each request names one with ?cawangan=<id>; without it, the main branch.
   const cawanganPath = `${dataDir}/cawangan.json`;
@@ -551,6 +557,13 @@ export function createDashboardServer({
     // What the bot costs (RM, tokens) is for the software owner only.
     const pemilik = !password || user.pemilik === true;
     const tanpaKos = pemilik ? undefined : buangKosJejak;
+    const catat = (jenis: JenisAktiviti, ringkas: string, baris?: { tambah: number; buang: number }) => {
+      try {
+        catatAktiviti(aktivitiPath, { oleh: user.username, nama: user.nama, cawangan: cab.cawangan.id, jenis, ringkas, ...(baris ? { tambah: baris.tambah, buang: baris.buang } : {}) });
+      } catch (error) {
+        console.error(`Training activity not recorded: ${error instanceof Error ? error.message : error}`);
+      }
+    };
 
     if (url.pathname === "/api/inbox" && req.method === "GET") return forwardInbox(res, inbox, "/chats", cab.cawangan.id);
     const mediaMatch = /^\/api\/inbox\/media\/([0-9a-f-]{36})$/.exec(url.pathname);
@@ -588,6 +601,7 @@ export function createDashboardServer({
       const body = await readJson(req, 400 * 1024);
       if (!body) return sendJson(res, 400, { ralat: "Data tidak sah atau terlalu besar." });
       let error: string | null;
+      const lama = readKandungan(paths(name)).teks;
       if (action === "pulih") {
         error = restoreVersion(name, paths(name), String(body.id ?? ""));
       } else if (action === "guna") {
@@ -597,6 +611,12 @@ export function createDashboardServer({
         error = saveKandungan(name, paths(name), typeof body.teks === "string" ? body.teks : "");
       }
       if (error) return sendJson(res, 400, { ralat: error });
+      const beza = bezaBaris(lama, readKandungan(paths(name)).teks);
+      const fail = name === "faq" ? "FAQ" : "Gaya balasan";
+      if (action === "pulih") catat("pulih", `${fail} dipulihkan ke versi lama`, beza);
+      else if (beza.tambah || beza.buang) {
+        catat(action === "guna" ? "guna" : name, beza.contoh || `${beza.buang} baris dibuang`, beza);
+      }
       return sendJson(res, 200, { ok: true });
     }
     // A price list for the FAQ: first read and shown as a draft, then, with its id, saved as a new FAQ version.
@@ -640,7 +660,7 @@ export function createDashboardServer({
       if (!hasil.lines.length) return sendJson(res, 400, { ralat: "Tiada baris harga yang boleh digunakan dalam fail ini." });
       const id = randomUUID();
       for (const [k, d] of drafHarga) if (d.tamat < Date.now() || drafHarga.size > 20) drafHarga.delete(k);
-      drafHarga.set(id, { cawangan: cab.cawangan.id, jenis, hasil, tamat: Date.now() + 30 * 60_000 });
+      drafHarga.set(id, { cawangan: cab.cawangan.id, jenis, hasil, tamat: Date.now() + 30 * 60_000, nama: nama.slice(0, 80) });
       const kumpulan = [...new Set(hasil.lines.map((l) => l.group))].map((n) => ({ nama: n, n: hasil.lines.filter((l) => l.group === n).length }));
       const dilangkau = hasil.skipped.reduce<Record<string, number>>((acc, x) => ({ ...acc, [x.reason]: (acc[x.reason] ?? 0) + 1 }), {});
       return sendJson(res, 200, {
@@ -653,9 +673,12 @@ export function createDashboardServer({
       const body = await readJson(req);
       const draf = drafHarga.get(String(body?.id ?? ""));
       if (!draf || draf.tamat < Date.now() || draf.cawangan !== cab.cawangan.id) return sendJson(res, 400, { ralat: "Pratonton sudah tamat. Pilih fail sekali lagi." });
-      const error = saveKandungan("faq", paths("faq"), kemasFaq(readKandungan(paths("faq")).teks, draf.jenis, draf.hasil.lines));
+      const lamaFaq = readKandungan(paths("faq")).teks;
+      const error = saveKandungan("faq", paths("faq"), kemasFaq(lamaFaq, draf.jenis, draf.hasil.lines));
       if (error) return sendJson(res, 400, { ralat: error });
       drafHarga.delete(String(body?.id));
+      catat("harga", `${draf.hasil.lines.length} ${draf.jenis === "servis" ? "harga servis" : "harga ubat dan barang"}${draf.hasil.format === "ai" ? ", dibaca bot" : ""}${draf.nama ? ` (${draf.nama})` : ""}`,
+        bezaBaris(lamaFaq, readKandungan(paths("faq")).teks));
       return sendJson(res, 200, { ok: true, baris: draf.hasil.lines.length });
     }
     if (url.pathname === "/api/latih" && req.method === "POST") {
@@ -664,7 +687,10 @@ export function createDashboardServer({
       const body = await readJson(req, 200 * 1024);
       if (!body) return sendJson(res, 400, { ralat: "Data tidak sah atau terlalu besar." });
       try {
-        return sendJson(res, 200, await latih(body.mesej, cab.laluan));
+        const jawapan = await latih(body.mesej, cab.laluan);
+        const soalan = Array.isArray(body.mesej) ? (body.mesej as { role?: unknown; text?: unknown }[]).findLast((m) => m?.role === "user")?.text : undefined;
+        if (typeof soalan === "string" && soalan.trim()) catat("tanya", soalan);
+        return sendJson(res, 200, jawapan);
       } catch (error) {
         const message = error instanceof Error ? error.message : String(error);
         if (message === "Tulis soalan dahulu.") return sendJson(res, 400, { ralat: message });
@@ -691,7 +717,9 @@ export function createDashboardServer({
         if (suggesting) return sendJson(res, 409, { ralat: "Sedang menjana cadangan. Cuba sebentar lagi." });
         suggesting = true;
         try {
-          sendJson(res, 200, { tambah: await runSuggest(cab.laluan.otak, () => suggest(cab.laluan)) });
+          const tambah = await runSuggest(cab.laluan.otak, () => suggest(cab.laluan));
+          catat("otak_cadang", `${tambah} cadangan baru daripada chat`);
+          sendJson(res, 200, { tambah });
         } catch (error) {
           console.error(`Otak suggestions failed: ${error instanceof Error ? error.message : error}`);
           sendJson(res, 502, { ralat: "Gagal mendapatkan cadangan daripada Claude. Cuba lagi nanti." });
@@ -707,25 +735,51 @@ export function createDashboardServer({
         if (!item.jawapan) return sendJson(res, 400, { ralat: "Isi jawapan." });
         otak.items.push(item);
         saveOtak(cab.laluan.otak, otak);
+        catat("otak_tambah", item.soalan ? `${item.soalan} → ${item.jawapan}` : item.jawapan);
         return sendJson(res, 201, item);
       }
       const match = /^\/api\/otak\/([0-9a-f-]{36})(\/padam)?$/.exec(url.pathname);
       if (!match) return sendJson(res, 404, { ralat: "Tiada." });
+      const sebelum = otak.items.find((i) => i.id === match[1]);
+      const teksItem = (i: { soalan?: string; jawapan: string }) => (i.soalan ? `${i.soalan} → ${i.jawapan}` : i.jawapan);
       if (match[2]) {
         if (!removeItem(otak, match[1]!)) return sendJson(res, 404, { ralat: "Tiada." });
         saveOtak(cab.laluan.otak, otak);
+        if (sebelum) catat("otak_padam", teksItem(sebelum));
         return sendJson(res, 200, { ok: true });
       }
+      const statusLama = sebelum?.status;
+      const teksLama = sebelum ? teksItem(sebelum) : "";
       const error = updateItem(otak, match[1]!, body);
       if (error) return sendJson(res, error === "Tiada." ? 404 : 400, { ralat: error });
       saveOtak(cab.laluan.otak, otak);
-      return sendJson(res, 200, otak.items.find((i) => i.id === match[1]));
+      const selepas = otak.items.find((i) => i.id === match[1])!;
+      if (selepas.status !== statusLama && selepas.status !== "cadangan") catat(selepas.status === "lulus" ? "otak_lulus" : "otak_tolak", teksItem(selepas));
+      else if (teksItem(selepas) !== teksLama) catat("otak_ubah", teksItem(selepas));
+      return sendJson(res, 200, selepas);
     }
     if (req.method !== "GET") {
       res.writeHead(405, SECURITY_HEADERS).end();
       return;
     }
     if (url.pathname === "/api/kadar" && req.method === "GET") return sendJson(res, 200, kadar);
+
+    // ---------- Who trained the bot: the software owner only ----------
+    if ((url.pathname === "/aktiviti.html" || url.pathname === "/api/aktiviti") && !pemilik) {
+      if (url.pathname === "/api/aktiviti") return sendJson(res, 403, { ralat: "Hanya pemilik boleh lihat aktiviti latihan." });
+      res.writeHead(302, { ...SECURITY_HEADERS, Location: "./" }).end();
+      return;
+    }
+    if (url.pathname === "/api/aktiviti" && req.method === "GET") {
+      const hari = Number(url.searchParams.get("hari") ?? 30);
+      const bil = [7, 30, 90, 365].includes(hari) ? hari : 30;
+      const pilih = url.searchParams.get("tapis") ?? "semua";
+      const cawangan = senaraiCawangan().find((c) => c.id === pilih)?.id ?? null;
+      return sendJson(res, 200, {
+        ...ringkasAktiviti(bacaAktiviti(aktivitiPath), bil, cawangan), bilHari: bil,
+        cawanganSenarai: senaraiCawangan().map((c) => ({ id: c.id, nama: c.nama })), tapis: cawangan ?? "semua",
+      });
+    }
 
     // ---------- Monthly cost report: the software owner's claim ----------
     if ((url.pathname === "/laporan.html" || url.pathname === "/api/laporan") && !pemilik) {
