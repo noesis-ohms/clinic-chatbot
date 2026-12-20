@@ -64,6 +64,31 @@
           </div>
         </header>
         <p class="msg" id="faq-msg" role="status" hidden></p>
+        <details class="harga" id="harga">
+          <summary>Muat naik senarai harga (Excel atau CSV)</summary>
+          <div class="harga-isi">
+            <p class="subtle">Fail biasa pun boleh: satu lajur nama dan satu lajur harga, dengan tajuk di baris pertama (contoh "Nama", "Harga"). Lajur kategori dan unit pilihan. Harga kos dan stok tidak dibaca.</p>
+            <div class="harga-borang">
+              <label>Jenis
+                <select id="harga-jenis">
+                  <option value="servis">Harga servis</option>
+                  <option value="ubat">Harga ubat dan barang</option>
+                </select>
+              </label>
+              <label>Fail <input type="file" id="harga-fail" accept=".xlsx,.csv"></label>
+            </div>
+            <p class="msg" id="harga-msg" role="status" hidden></p>
+            <div id="harga-pratonton" hidden>
+              <p id="harga-ringkas"></p>
+              <table class="harga-jadual">
+                <thead><tr><th>Kategori</th><th>Nama</th><th>Harga</th></tr></thead>
+                <tbody id="harga-contoh"></tbody>
+              </table>
+              <p class="subtle">Bahagian ini dalam FAQ akan diganti semua. Versi sekarang disimpan dalam "Versi lama".</p>
+              <button type="button" class="btn primary" id="harga-guna">Guna senarai ini</button>
+            </div>
+          </div>
+        </details>
         <textarea class="code" id="faq-text" spellcheck="false" aria-label="Teks FAQ"></textarea>
         <details class="versions"><summary>Versi lama</summary><ul id="faq-versions"></ul></details>
       </section>

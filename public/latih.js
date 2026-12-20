@@ -282,6 +282,68 @@ function message(name, text, isError = false) {
 }
 
 editors.faq = makeEditor("faq");
+
+// ---------- Price list upload ----------
+{
+  const fail = $("harga-fail");
+  const jenis = $("harga-jenis");
+  const pratonton = $("harga-pratonton");
+  const guna = $("harga-guna");
+  const say = (text, isError = false) => {
+    const box = $("harga-msg");
+    box.textContent = text;
+    box.className = isError ? "msg error" : "msg";
+    box.hidden = !text;
+  };
+  const SEBAB = { "tiada harga": "tiada harga", "panel, bayaran atau promosi": "panel, bayaran atau promosi", "tidak dijual": "tidak dijual", "ubat kawalan": "ubat kawalan" };
+  const base64 = (file) => new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result).split(",")[1] ?? "");
+    reader.onerror = () => reject(new Error("Fail tak dapat dibaca."));
+    reader.readAsDataURL(file);
+  });
+  const hantar = async (simpan) => {
+    const file = fail.files?.[0];
+    if (!file) return null;
+    if (file.size > 4 * 1024 * 1024) throw new Error("Fail terlalu besar (had 4 MB).");
+    return post("api/harga", { nama: file.name, jenis: jenis.value, data: await base64(file), guna: simpan });
+  };
+  const semak = async () => {
+    pratonton.hidden = true;
+    if (!fail.files?.length) return say("");
+    say("Membaca fail…");
+    try {
+      const h = await hantar(false);
+      const langkau = Object.entries(h.dilangkau).map(([s, n]) => `${n} ${SEBAB[s] ?? s}`).join(", ");
+      $("harga-ringkas").textContent =
+        `${h.baris} harga dalam ${h.kumpulan.length} kategori${h.format === "sistem" ? " (export sistem klinik)" : ""}.` +
+        (langkau ? ` Tidak dimasukkan: ${langkau}.` : "") + (h.baris > h.contoh.length ? ` Contoh ${h.contoh.length} baris pertama:` : "");
+      $("harga-contoh").replaceChildren(...h.contoh.map((c) =>
+        el("tr", {}, [el("td", { text: c.kumpulan }), el("td", { text: c.nama + (c.unit ? ` (${c.unit})` : "") }), el("td", { text: c.harga })])));
+      say("");
+      pratonton.hidden = false;
+    } catch (error) {
+      say(error.message, true);
+    }
+  };
+  fail.addEventListener("change", semak);
+  jenis.addEventListener("change", semak);
+  guna.addEventListener("click", async () => {
+    guna.disabled = true;
+    try {
+      const h = await hantar(true);
+      pratonton.hidden = true;
+      fail.value = "";
+      say(`Disimpan: ${h.baris} harga. Bot guna mulai mesej seterusnya.`);
+      editors.faq.stale = true;
+      await editors.faq.load(true);
+    } catch (error) {
+      say(error.message, true);
+    } finally {
+      guna.disabled = false;
+    }
+  });
+}
 editors.gaya = makeEditor("gaya");
 window.addEventListener("beforeunload", (event) => {
   if (Object.entries(editors).some(([name, e]) => !e.stale && $(`${name}-text`).value !== e.saved)) event.preventDefault();

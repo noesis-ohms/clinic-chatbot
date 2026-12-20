@@ -9,10 +9,10 @@ import { parseArgs } from "node:util";
 // Cost prices, stock and staff incentives in the exports are never copied.
 
 /** Lines billed to a panel (by full or short panel name), payment steps, and promotions or discounts that may have ended, and placeholder lines the clinic asked to leave out. Matched against the item name. */
-const NOT_FOR_PATIENTS =
+export const NOT_FOR_PATIENTS =
   /\b(AIA|ASP|E-?MAS|FOMEMA|PMCARE|IHP(MY|SG)?|MHC|MEDKAD|MEDNEFITS|HEALTH ?CONNECT|HEALTH ?METRICS|IXCHANGE|MBIP|MBJB|RAFFLES|RED ?ALERT|TNB|UTM|MADANI|PROTECT HEALTH|ALPRO)\b|\b(JUBM|HCT|HMT|IXC|MED-?K|MEDI-?G|MEDN|MPP|RED-?A|RF) CONSULTATION\b|\bCONSULTATION (JUBM|PS)\b|^SPECIAL CONSULTATION$|CO[ -]?PAYMENT|BALANCE|DEPOSIT|PROMO|DISCOUNT|DISKAUN/i;
 
-const SERVICE_CATEGORIES: Record<string, string> = {
+export const SERVICE_CATEGORIES: Record<string, string> = {
   CONSULTATION: "Konsultasi dan caj am",
   "MEDICAL CHECKUP": "Pemeriksaan kesihatan",
   "SEND TO LAB": "Pakej pemeriksaan (makmal luar)",
@@ -32,13 +32,13 @@ const SERVICE_CATEGORIES: Record<string, string> = {
   ORS: "Caj lain",
 };
 
-const UNITS: Record<string, string> = {
+export const UNITS: Record<string, string> = {
   STRIP: "sekeping strip", BOTTLE: "sebotol", BOX: "sekotak", VIALS: "satu vial", PCS: "seunit", UNIT: "seunit", TUBE: "satu tiub",
   TABLET: "sebiji tablet", SACHET: "satu sachet", CAPSULE: "sebiji kapsul", INJ: "satu suntikan", PATCH: "satu tampal",
   TIN: "satu tin", PACK: "satu pek", ML: "satu ml", AMPOULE: "satu ampul", SPRAY: "satu semburan",
 };
 
-const ITEM_CATEGORIES: Record<string, string> = {
+export const ITEM_CATEGORIES: Record<string, string> = {
   MEDICATION: "Ubat dan vaksin",
   PRODUCT: "Produk",
   CONSUMABLE: "Barang guna habis",
@@ -97,7 +97,7 @@ export function renderGroups(lines: PriceLine[], groupOrder: string[]): string {
 }
 
 /** Minimal CSV reader for the clinic system's exports: quoted fields, commas and doubled quotes. */
-export function parseCsv(text: string): string[][] {
+export function parseCsv(text: string, delimiter = ","): string[][] {
   const rows: string[][] = [];
   let row: string[] = [];
   let field = "";
@@ -109,7 +109,7 @@ export function parseCsv(text: string): string[][] {
       else if (c === '"') quoted = false;
       else field += c;
     } else if (c === '"') quoted = true;
-    else if (c === ",") { row.push(field); field = ""; }
+    else if (c === delimiter) { row.push(field); field = ""; }
     else if (c === "\n" || c === "\r") {
       if (c === "\r" && text[i + 1] === "\n") i++;
       row.push(field); rows.push(row); row = []; field = "";
@@ -120,7 +120,7 @@ export function parseCsv(text: string): string[][] {
 }
 
 /** Rows under a header row, as objects, each tagged with the branch heading above it. */
-function tableWithBranches(rows: unknown[][], firstHeader: string): { branch: string; row: Record<string, unknown> }[] {
+export function tableWithBranches(rows: unknown[][], firstHeader: string): { branch: string; row: Record<string, unknown> }[] {
   const headerAt = rows.findIndex((row) => String(row[0] ?? "").replace(/^﻿/, "") === firstHeader);
   if (headerAt === -1) throw new Error(`No "${firstHeader}" header row found`);
   const header = rows[headerAt]!.map((cell) => String(cell ?? "").replace(/^﻿/, ""));

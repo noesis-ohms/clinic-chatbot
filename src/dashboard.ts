@@ -14,6 +14,8 @@ import { DEFAULT_KES_PATH, KesStore } from "./kes.ts";
 import {
   Akaun, awam, boleh, clearCookie, DEFAULT_USERS_PATH, LoginLimiter, makeSession, readSession, sessionCookie, sessionSecret, type Pengguna,
 } from "./pengguna.ts";
+import { bacaHarga, bacaJadual, kemasFaq, MAX_FAIL_HARGA, type JenisHarga } from "./harga.ts";
+import { formatPrice } from "./import-harga.ts";
 import { bulanAda, CAJ_LALAI, laporanBulan, SERVER_LALAI } from "./laporan.ts";
 import { ambilKadar, KADAR_SETIAP_MS, loadKadar, saveKadar } from "./kadar.ts";
 import { bacaExcelRoster, gabung, loadRoster, saveRoster, segerakKlinikOS, tarikhMalaysia, type KlinikOSOptions } from "./roster.ts";
@@ -360,7 +362,7 @@ export function createDashboardServer({
       if (session.renew) res.setHeader("Set-Cookie", sessionCookie(makeSession(key, user), secure));
     }
     const needs = (perkara: "latih" | "akaun") => !boleh(user.peranan, perkara);
-    if (["/api/otak", "/api/kandungan", "/api/latih", "/api/analisis", "/api/eksport"].some((p) => url.pathname.startsWith(p)) && needs("latih")) {
+    if (["/api/otak", "/api/kandungan", "/api/harga", "/api/latih", "/api/analisis", "/api/eksport"].some((p) => url.pathname.startsWith(p)) && needs("latih")) {
       return sendJson(res, 403, { ralat: "Peranan anda tidak dibenarkan mengubah bot." });
     }
     if (url.pathname.startsWith("/api/pengguna") && needs("akaun")) return sendJson(res, 403, { ralat: "Hanya master admin boleh urus akaun." });
@@ -576,6 +578,35 @@ export function createDashboardServer({
       }
       if (error) return sendJson(res, 400, { ralat: error });
       return sendJson(res, 200, { ok: true });
+    }
+    // A price list (Excel or CSV) for the FAQ: first a preview, then, with guna, saved as a new FAQ version.
+    if (url.pathname === "/api/harga" && req.method === "POST") {
+      if (!fromDashboard(req)) return sendJson(res, 403, { ralat: "Ditolak." });
+      const body = await readJson(req, Math.ceil(MAX_FAIL_HARGA * 1.4));
+      if (!body) return sendJson(res, 400, { ralat: "Fail terlalu besar (had 4 MB) atau data tidak sah." });
+      const jenis = body.jenis === "ubat" ? "ubat" : body.jenis === "servis" ? "servis" : null;
+      if (!jenis) return sendJson(res, 400, { ralat: "Pilih jenis harga." });
+      const data = Buffer.from(typeof body.data === "string" ? body.data : "", "base64");
+      if (!data.length || data.length > MAX_FAIL_HARGA) return sendJson(res, 400, { ralat: "Fail kosong atau terlalu besar (had 4 MB)." });
+      let hasil;
+      try {
+        hasil = bacaHarga(await bacaJadual(String(body.nama ?? ""), data), jenis as JenisHarga, cab.cawangan.nama);
+      } catch (error) {
+        const message = error instanceof Error ? error.message : "";
+        // Our own messages are in Malay; anything else is a file the reader could not open.
+        return sendJson(res, 400, { ralat: /^(Fail|Hanya|Tak|Tiada)/.test(message) ? message : "Fail ini tak dapat dibaca. Cuba simpan semula sebagai .xlsx atau .csv." });
+      }
+      if (!hasil.lines.length) return sendJson(res, 400, { ralat: "Tiada baris harga yang boleh digunakan dalam fail ini." });
+      const kumpulan = [...new Set(hasil.lines.map((l) => l.group))].map((nama) => ({ nama, n: hasil.lines.filter((l) => l.group === nama).length }));
+      const dilangkau = hasil.skipped.reduce<Record<string, number>>((acc, s) => ({ ...acc, [s.reason]: (acc[s.reason] ?? 0) + 1 }), {});
+      if (body.guna === true) {
+        const error = saveKandungan("faq", paths("faq"), kemasFaq(readKandungan(paths("faq")).teks, jenis as JenisHarga, hasil.lines));
+        if (error) return sendJson(res, 400, { ralat: error });
+      }
+      return sendJson(res, 200, {
+        format: hasil.format, baris: hasil.lines.length, kumpulan, dilangkau, disimpan: body.guna === true,
+        contoh: hasil.lines.slice(0, 12).map((l) => ({ kumpulan: l.group, nama: l.name, harga: formatPrice(l.min, l.max), unit: l.unit ?? "" })),
+      });
     }
     if (url.pathname === "/api/latih" && req.method === "POST") {
       if (!fromDashboard(req)) return sendJson(res, 403, { ralat: "Ditolak." });

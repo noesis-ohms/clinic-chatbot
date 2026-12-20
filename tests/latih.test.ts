@@ -129,6 +129,20 @@ test("dashboard: edit, apply a proposal, undo, and the assistant needs a key", a
     assert.equal((await post(`${base}/api/kandungan/faq/pulih`, { id: faq.sejarah[0].id })).status, 200);
     assert.match((await (await fetch(`${base}/api/kandungan/faq`)).json()).teks, /8\.30 pagi/);
 
+    // A price list: a preview first, then saved into the FAQ as a new version.
+    const csv = Buffer.from("Nama,Harga\nFBC,25\nScan perut,80\n").toString("base64");
+    const semak = await post(`${base}/api/harga`, { nama: "harga.csv", jenis: "servis", data: csv });
+    assert.equal(semak.status, 200);
+    const pratonton = await semak.json();
+    assert.deepEqual([pratonton.baris, pratonton.disimpan, pratonton.contoh[0].harga], [2, false, "RM25"]);
+    assert.doesNotMatch((await (await fetch(`${base}/api/kandungan/faq`)).json()).teks, /FBC/);
+    assert.equal((await post(`${base}/api/harga`, { nama: "harga.csv", jenis: "servis", data: csv, guna: true })).status, 200);
+    const selepas = await (await fetch(`${base}/api/kandungan/faq`)).json();
+    assert.match(selepas.teks, /- FBC: RM25/);
+    assert.match(selepas.teks, /8\.30 pagi/);
+    assert.equal((await post(`${base}/api/harga`, { nama: "x.pdf", jenis: "servis", data: csv })).status, 400);
+    assert.equal((await post(`${base}/api/harga`, { nama: "harga.csv", jenis: "servis", data: csv }, { "Content-Type": "application/json" })).status, 403);
+
     assert.equal((await post(`${base}/api/kandungan/gaya`, { teks: "# Gaya\n- Mesra." })).status, 200);
     assert.match((await (await fetch(`${base}/api/kandungan/gaya`)).json()).teks, /Mesra/);
 

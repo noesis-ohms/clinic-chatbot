@@ -170,4 +170,19 @@ h3 { font-size: 13px; font-weight: 600; margin: 18px 0 6px; color: var(--text-se
   .welcome h1 { font-size: 24px; }
   .code { min-height: 50vh; }
 }
-@media (max-width: 760px) { 
+/* Price list upload, in the FAQ tab. */
+.harga { border: 1px solid var(--border); border-radius: 12px; background: var(--surface-1); }
+.harga summary { cursor: pointer; padding: 12px 14px; font-weight: 600; font-size: 14.5px; }
+.harga-isi { display: flex; flex-direction: column; gap: 12px; padding: 0 14px 14px; }
+.harga-isi p { margin: 0; }
+.harga-borang { display: flex; flex-wrap: wrap; gap: 12px 18px; align-items: flex-end; }
+.harga-borang label { display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: var(--text-secondary); }
+.harga-borang select, .harga-borang input[type="file"] { font: inherit; font-size: 14px; color: var(--text); }
+.harga-borang select { padding: 7px 10px; border: 1px solid var(--border); border-radius: 8px; background: var(--page); }
+.harga-jadual { width: 100%; border-collapse: collapse; font-size: 13.5px; margin-top: 8px; }
+.harga-jadual th { text-align: left; font-weight: 600; color: var(--text-secondary); font-size: 12px; padding: 6px 8px; border-bottom: 1px solid var(--border); }
+.harga-jadual td { padding: 6px 8px; border-bottom: 1px solid var(--border); vertical-align: top; }
+.harga-jadual td:last-child { white-space: nowrap; font-variant-numeric: tabular-nums; }
+#harga-pratonton { display: flex; flex-direction: column; gap: 10px; }
+#harga-pratonton[hidden] { display: none; }
+#harga-guna { align-self: flex-start; }
