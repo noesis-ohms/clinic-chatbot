@@ -68,7 +68,8 @@ const SECURITY_HEADERS = {
   "Cache-Control": "no-store",
   "X-Content-Type-Options": "nosniff",
   "Referrer-Policy": "no-referrer",
-  "Content-Security-Policy": "default-src 'self'; frame-ancestors 'none'",
+  // blob: pictures are the staff's own file, shown before it is sent.
+  "Content-Security-Policy": "default-src 'self'; img-src 'self' blob:; frame-ancestors 'none'",
 };
 
 export interface DashboardOptions {
@@ -124,7 +125,7 @@ const ROSTER_SETIAP_MS = 30 * 60 * 1000;
 const MAX_ROSTER_BODY = 3 * 1024 * 1024;
 
 /** Passes an inbox request on to the WhatsApp service, which holds the chats and the WhatsApp key. */
-async function forwardInbox(res: ServerResponse, inbox: DashboardOptions["inbox"], path: string, cawangan: string, body?: unknown, ubah?: (data: unknown) => unknown): Promise<void> {
+async function forwardInbox(res: ServerResponse, inbox: DashboardOptions["inbox"], path: string, cawangan: string, body?: unknown, ubah?: (data: unknown) => unknown, masaMs = 20_000): Promise<void> {
   if (!inbox) return sendJson(res, 503, { ralat: "Peti masuk belum aktif: bot WhatsApp perlu berjalan dengan INBOX_TOKEN." });
   try {
     const pilih = cawangan === UTAMA ? "" : `?cawangan=${encodeURIComponent(cawangan)}`;
@@ -132,7 +133,7 @@ async function forwardInbox(res: ServerResponse, inbox: DashboardOptions["inbox"
       method: body === undefined ? "GET" : "POST",
       headers: { Authorization: `Bearer ${inbox.token}`, ...(body === undefined ? {} : { "Content-Type": "application/json" }) },
       body: body === undefined ? undefined : JSON.stringify(body),
-      signal: AbortSignal.timeout(20_000),
+      signal: AbortSignal.timeout(masaMs),
     });
     const data: unknown = await response.json().catch(() => ({ ralat: "Jawapan tidak sah." }));
     sendJson(res, response.status, ubah && response.ok ? ubah(data) : data);
@@ -155,12 +156,12 @@ function buangKosJejak(data: unknown): unknown {
   };
 }
 
-/** A patient's picture from the inbox, passed on as it is. Only signed-in staff reach this. */
-async function forwardMedia(res: ServerResponse, inbox: { url: string; token: string } | undefined, id: string, cawangan: string): Promise<void> {
+/** A picture or sticker from the inbox, passed on as it is. Only signed-in staff reach this. */
+async function forwardMedia(res: ServerResponse, inbox: { url: string; token: string } | undefined, path: string, cawangan: string): Promise<void> {
   if (!inbox) return sendJson(res, 503, { ralat: "Peti masuk belum disambung." });
   try {
     const pilih = cawangan === UTAMA ? "" : `?cawangan=${encodeURIComponent(cawangan)}`;
-    const response = await fetch(`${inbox.url.replace(/\/$/, "")}/media/${id}${pilih}`, {
+    const response = await fetch(`${inbox.url.replace(/\/$/, "")}${path}${pilih}`, {
       headers: { Authorization: `Bearer ${inbox.token}` },
       signal: AbortSignal.timeout(20_000),
     });
@@ -175,6 +176,8 @@ async function forwardMedia(res: ServerResponse, inbox: { url: string; token: st
 }
 
 const MAX_BODY = 64 * 1024;
+/** A picture staff send from the inbox: 5 MB as base64 in JSON. */
+const MAX_GAMBAR_BODY = 7 * 1024 * 1024;
 const STATUS_ORDER = { cadangan: 0, lulus: 1, tolak: 2 } as const;
 
 function sendJson(res: ServerResponse, code: number, body: unknown): void {
@@ -551,15 +554,27 @@ export function createDashboardServer({
 
     if (url.pathname === "/api/inbox" && req.method === "GET") return forwardInbox(res, inbox, "/chats", cab.cawangan.id);
     const mediaMatch = /^\/api\/inbox\/media\/([0-9a-f-]{36})$/.exec(url.pathname);
-    if (mediaMatch && req.method === "GET") return forwardMedia(res, inbox, mediaMatch[1]!, cab.cawangan.id);
-    const inboxMatch = /^\/api\/inbox\/(\d{6,20}|[A-Za-z]{2}\.[A-Za-z0-9_-]{1,128})(?:\/(hantar|ambil|baca|tanda))?$/.exec(url.pathname);
+    if (mediaMatch && req.method === "GET") return forwardMedia(res, inbox, `/media/${mediaMatch[1]}`, cab.cawangan.id);
+    // The clinic's stickers: listed, shown, added (from a file or a patient's sticker) and removed.
+    if (url.pathname === "/api/inbox/pelekat" && req.method === "GET") return forwardInbox(res, inbox, "/pelekat", cab.cawangan.id);
+    const pelekatMatch = /^\/api\/inbox\/pelekat\/([0-9a-f-]{36})(\/buang)?$/.exec(url.pathname);
+    if (pelekatMatch && !pelekatMatch[2] && req.method === "GET") return forwardMedia(res, inbox, `/pelekat/${pelekatMatch[1]}`, cab.cawangan.id);
+    if ((url.pathname === "/api/inbox/pelekat" || pelekatMatch?.[2]) && req.method === "POST") {
+      if (!fromDashboard(req)) return sendJson(res, 403, { ralat: "Ditolak." });
+      const body = await readJson(req, MAX_GAMBAR_BODY);
+      if (!body) return sendJson(res, 400, { ralat: "Gambar terlalu besar (had 5 MB) atau data tidak sah." });
+      return forwardInbox(res, inbox, pelekatMatch ? `/pelekat/${pelekatMatch[1]}/buang` : "/pelekat", cab.cawangan.id, body, undefined, 45_000);
+    }
+    const inboxMatch = /^\/api\/inbox\/(\d{6,20}|[A-Za-z]{2}\.[A-Za-z0-9_-]{1,128})(?:\/(hantar|ambil|baca|tanda|gambar|pelekat|reaksi))?$/.exec(url.pathname);
     if (inboxMatch && !inboxMatch[2] && req.method === "GET") return forwardInbox(res, inbox, `/chats/${inboxMatch[1]}`, cab.cawangan.id, undefined, tanpaKos);
     if (inboxMatch?.[2] && req.method === "POST") {
       if (!fromDashboard(req)) return sendJson(res, 403, { ralat: "Ditolak." });
-      const body = await readJson(req);
-      if (!body) return sendJson(res, 400, { ralat: "Data tidak sah." });
-      // The inbox shows which staff member wrote each reply.
-      return forwardInbox(res, inbox, `/chats/${inboxMatch[1]}/${inboxMatch[2]}`, cab.cawangan.id, { ...body, oleh: user.nama });
+      const besar = inboxMatch[2] === "gambar";
+      const body = await readJson(req, besar ? MAX_GAMBAR_BODY : undefined);
+      if (!body) return sendJson(res, 400, { ralat: besar ? "Gambar terlalu besar (had 5 MB)." : "Data tidak sah." });
+      // The inbox shows which staff member wrote each reply. A picture goes to Meta first, so it may take longer.
+      return forwardInbox(res, inbox, `/chats/${inboxMatch[1]}/${inboxMatch[2]}`, cab.cawangan.id, { ...body, oleh: user.nama }, undefined,
+        besar || inboxMatch[2] === "pelekat" ? 60_000 : 20_000);
     }
     const kandungan = /^\/api\/kandungan\/(faq|gaya)(?:\/(pulih|guna))?$/.exec(url.pathname);
     if (kandungan) {

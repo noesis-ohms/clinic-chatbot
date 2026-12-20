@@ -184,11 +184,12 @@ function renderChat() {
   if ($("label-menu").hidden) renderLabelMenu(label);
   $("composer").hidden = !chat.bolehBalas;
   $("closed").hidden = chat.bolehBalas;
+  if (!chat.bolehBalas) tutupTray();
 
   renderSedang(chat.sedang);
 
   // Redraw the messages only when something changed, so reading and selecting text are not disturbed.
-  const signature = chat.mesej.map((m) => `${m.id}:${m.tanda ?? ""}`).join("|");
+  const signature = chat.mesej.map((m) => `${m.id}:${m.tanda ?? ""}:${m.reaksi?.pesakit ?? ""}${m.reaksi?.staf ?? ""}`).join("|");
   if (signature === state.signature) return;
   const box = $("messages");
   const atBottom = !state.signature || box.scrollHeight - box.scrollTop - box.clientHeight < 80;
@@ -214,27 +215,312 @@ function renderChat() {
       aliran.addEventListener("click", () => bukaAliran(m));
     }
     const who = m.dari === "bot" ? (m.jejak ? `Bot · ${m.jejak.ejen.nama}` : "Bot") : m.oleh ? `Staf · ${m.oleh}` : "Staf";
-    nodes.push(el("div", { class: `bubble ${out ? "out" : "in"} ${m.dari}${first ? " first" : ""}` }, [
+    // A sticker stands on its own, as in WhatsApp; a message of only a few emoji is shown big.
+    const pelekat = m.pelekat || (m.teks === "[Pelekat]" && !m.gambar);
+    const teks = m.gambar ? m.teks.replace(/^\[Gambar\] ?/, "") : pelekat ? "" : m.teks;
+    const besar = !m.gambar && !pelekat && emojiSahaja(teks);
+    const kelas = `bubble ${out ? "out" : "in"} ${m.dari}${first ? " first" : ""}${pelekat ? " bubble-pelekat" : ""}${besar ? " emoji-besar" : ""}${m.reaksi ? " ada-reaksi" : ""}`;
+    const bubble = el("div", { class: kelas }, [
       out && first ? el("span", { class: "who", text: who }) : null,
-      m.gambar ? gambarNode(m.gambar) : null,
-      el("span", { text: m.gambar ? m.teks.replace(/^\[Gambar\] ?/, "") : m.teks }),
+      m.gambar ? gambarNode(m.gambar, out ? "Gambar yang dihantar" : "Gambar daripada pesakit") : null,
+      pelekat ? pelekatNode(m, out) : null,
+      teks ? el("span", { class: "isi", text: teks }) : null,
       aliran,
       el("span", { class: "stamp" }, [el("span", { text: timeFormat.format(new Date(m.ts)) }), out ? ticks(m.tanda) : null]),
-    ]));
+      m.reaksi ? el("span", { class: "reaksi", title: reaksiTajuk(m.reaksi) }, [...new Set([m.reaksi.pesakit, m.reaksi.staf].filter(Boolean))].map((e) => el("span", { text: e }))) : null,
+    ]);
+    if (m.waId && m.tanda !== "gagal" && state.chat.bolehBalas) {
+      const react = el("button", { type: "button", class: "react-btn", "aria-label": "Beri reaksi", title: "Beri reaksi", text: "☺" });
+      react.addEventListener("click", (event) => { event.stopPropagation(); bukaReaksi(m, react); });
+      bubble.append(react);
+    }
+    nodes.push(bubble);
   }
   box.replaceChildren(...nodes);
   if (atBottom) box.scrollTop = box.scrollHeight;
 }
 
-/** A patient's picture, from the dashboard (kept 7 days). Opens full size in a new tab. */
-function gambarNode(id) {
-  const q = window.cawanganKini && window.cawanganKini !== "teratai" ? `?cawangan=${encodeURIComponent(window.cawanganKini)}` : "";
-  const src = `api/inbox/media/${id}${q}`;
-  const img = el("img", { class: "gambar", src, alt: "Gambar daripada pesakit", loading: "lazy" });
+const cawQ = () => (window.cawanganKini && window.cawanganKini !== "teratai" ? `?cawangan=${encodeURIComponent(window.cawanganKini)}` : "");
+
+/** A picture in the chat, from the dashboard (kept 7 days). Opens full size in a new tab. */
+function gambarNode(id, alt = "Gambar daripada pesakit") {
+  const src = `api/inbox/media/${id}${cawQ()}`;
+  const img = el("img", { class: "gambar", src, alt, loading: "lazy" });
   const link = el("a", { class: "gambar-link", href: src, target: "_blank", rel: "noopener" }, [img]);
   img.addEventListener("error", () => link.replaceWith(el("span", { class: "gambar-tiada", text: "Gambar sudah dipadam (disimpan 7 hari sahaja)." })));
   return link;
 }
+
+/** A sticker in the chat. A patient's can be kept for the clinic's own stickers. */
+function pelekatNode(m, out) {
+  if (!m.pelekat) return el("span", { class: "gambar-tiada", text: "Pelekat" });
+  const img = el("img", { class: "pelekat", src: `api/inbox/media/${m.pelekat}${cawQ()}`, alt: "Pelekat", loading: "lazy" });
+  const box = el("span", { class: "pelekat-wrap" }, [img]);
+  img.addEventListener("error", () => img.replaceWith(el("span", { class: "gambar-tiada", text: "Pelekat sudah dipadam (disimpan 7 hari sahaja)." })));
+  if (!out) {
+    const simpan = el("button", { type: "button", class: "simpan-pelekat", text: "+ Simpan pelekat" });
+    simpan.addEventListener("click", async () => {
+      simpan.disabled = true;
+      try {
+        await post("api/inbox/pelekat", { media: m.pelekat });
+        simpan.textContent = "Disimpan ✓";
+        pelekatSenarai = null;
+      } catch (error) {
+        chatError(error.message);
+        simpan.disabled = false;
+      }
+    });
+    box.append(simpan);
+  }
+  return box;
+}
+
+/** True for a short message of emoji only, as WhatsApp shows big. */
+function emojiSahaja(teks) {
+  const t = teks.trim();
+  if (!t || t.length > 24 || /[\p{L}\p{N}]/u.test(t.replace(/[#*0-9]\ufe0f?\u20e3/gu, ""))) return false;
+  if (!/^[\p{Extended_Pictographic}\p{Emoji_Presentation}\p{Emoji_Modifier}\p{Regional_Indicator}\u200d\ufe0f\u20e3\s]+$/u.test(t)) return false;
+  const kira = [...new Intl.Segmenter(undefined, { granularity: "grapheme" }).segment(t)].filter((x) => x.segment.trim()).length;
+  return kira <= 3;
+}
+
+function reaksiTajuk(r) {
+  return [r.pesakit ? `Pesakit: ${r.pesakit}` : "", r.staf ? `Staf: ${r.staf}` : ""].filter(Boolean).join(" · ");
+}
+
+// ---------- Reactions ----------
+
+const REAKSI = ["👍", "❤️", "😂", "😮", "😢", "🙏"];
+let reaksiUntuk = null;
+function bukaReaksi(m, butang) {
+  const menu = $("reaksi-menu");
+  reaksiUntuk = m;
+  const pilih = (emoji) => async () => {
+    tutupReaksi();
+    try {
+      await post(`api/inbox/${state.open}/reaksi`, { mesej: m.id, emoji });
+      state.signature = "x";
+      await loadChat();
+    } catch (error) {
+      chatError(error.message);
+    }
+  };
+  menu.replaceChildren(...REAKSI.map((e) => {
+    const b = el("button", { type: "button", role: "menuitem", class: m.reaksi?.staf === e ? "dipilih" : "", text: e, "aria-label": `Reaksi ${e}` });
+    b.addEventListener("click", pilih(m.reaksi?.staf === e ? "" : e));
+    return b;
+  }), ...(m.reaksi?.staf ? [Object.assign(el("button", { type: "button", role: "menuitem", class: "buang", text: "Buang" }), { onclick: pilih("") })] : []));
+  menu.hidden = false;
+  const r = butang.getBoundingClientRect();
+  const w = menu.offsetWidth;
+  menu.style.left = `${Math.max(8, Math.min(innerWidth - w - 8, r.left + r.width / 2 - w / 2))}px`;
+  menu.style.top = `${r.top - menu.offsetHeight - 6 < 8 ? r.bottom + 6 : r.top - menu.offsetHeight - 6}px`;
+  menu.querySelector("button")?.focus();
+}
+function tutupReaksi() {
+  $("reaksi-menu").hidden = true;
+  reaksiUntuk = null;
+}
+$("reaksi-menu").addEventListener("click", (event) => event.stopPropagation());
+document.addEventListener("click", tutupReaksi);
+document.addEventListener("keydown", (event) => { if (event.key === "Escape") tutupReaksi(); });
+$("messages").addEventListener("scroll", () => { if (reaksiUntuk) tutupReaksi(); });
+
+// ---------- Emoji and stickers ----------
+
+const EMOJI = [
+  ["Senyum", "😀 😃 😄 😁 😊 🙂 😉 😍 🥰 😘 😅 😂 🤣 🥲 😇 🤗 🤭 🤔 😐 😶 🙄 😏 😌 😴 😷 🤒 🤕 🤧 🥵 🥶 😵 🤯 🥳 😎 🤓 😕 😟 😮 😯 😲 😳 🥺 😢 😭 😱 😖 😣 😞 😓 😩 😫 😤 😡"],
+  ["Tangan", "👍 👎 👌 ✌️ 🤞 🤟 👋 🤚 ✋ 🖐️ 👏 🙌 👐 🤲 🙏 🤝 💪 ☝️ 👆 👇 👈 👉 ✍️ 🫶"],
+  ["Kesihatan", "🏥 🩺 💊 💉 🩹 🩸 🌡️ 🦷 👶 🤰 🧑‍⚕️ 👩‍⚕️ 👨‍⚕️ 🧪 🔬 🩻 🦴 🧠 🫀 🫁 👁️ 🚑 ♿ 🧴 😷"],
+  ["Hati", "❤️ 🧡 💛 💚 💙 💜 🤍 🤎 🖤 💕 💞 💓 💗 💖 💝 💐 🌹 🌸 🌷 🌻"],
+  ["Simbol", "✅ ☑️ ✔️ ❌ ⚠️ ❗ ❓ ⭐ 🌟 ✨ 🔥 🎉 🎊 🎁 📅 🗓️ ⏰ ⏳ 📍 🗺️ 📞 📱 💬 📝 📄 📋 💳 💵 🆗 🆕 🔔 👀"],
+  ["Lain-lain", "☀️ 🌤️ 🌧️ 🌙 ☕ 🍵 🥤 🍎 🍌 🍉 🍲 🍪 🚗 🛵 🏠 🕌 🤲 🇲🇾"],
+];
+const KERAP = "emoji-kerap";
+const kerap = () => { try { return JSON.parse(localStorage.getItem(KERAP) || "[]").slice(0, 16); } catch { return []; } };
+function simpanKerap(e) {
+  try { localStorage.setItem(KERAP, JSON.stringify([e, ...kerap().filter((x) => x !== e)].slice(0, 16))); } catch { /* private mode */ }
+}
+
+function sisip(teks) {
+  const box = $("text");
+  const mula = box.selectionStart ?? box.value.length;
+  const akhir = box.selectionEnd ?? mula;
+  box.setRangeText(teks, mula, akhir, "end");
+  grow();
+  if (matchMedia("(pointer: fine)").matches) box.focus();
+}
+
+function lukisEmoji() {
+  const kumpulan = [...(kerap().length ? [["Kerap digunakan", kerap()]] : []), ...EMOJI.map(([n, e]) => [n, e.split(" ")])];
+  $("tray-emoji").replaceChildren(...kumpulan.flatMap(([nama, senarai]) => [
+    el("p", { class: "tray-tajuk", text: nama }),
+    el("div", { class: "emoji-grid" }, senarai.map((e) => {
+      const b = el("button", { type: "button", class: "emoji", text: e, "aria-label": e });
+      b.addEventListener("click", () => { sisip(e); simpanKerap(e); });
+      return b;
+    })),
+  ]));
+}
+
+let pelekatSenarai = null;
+let urusPelekat = false;
+async function lukisPelekat() {
+  const tempat = $("tray-pelekat");
+  if (!pelekatSenarai) {
+    tempat.replaceChildren(el("p", { class: "tray-nota", text: "Memuatkan…" }));
+    try {
+      const r = await fetch("api/inbox/pelekat", { cache: "no-store" });
+      const d = await r.json();
+      if (!r.ok) throw new Error(d.ralat || `HTTP ${r.status}`);
+      pelekatSenarai = d.pelekat ?? [];
+    } catch (error) {
+      tempat.replaceChildren(el("p", { class: "tray-nota", text: error.message }));
+      return;
+    }
+  }
+  const tambah = el("button", { type: "button", class: "pelekat-tambah", title: "Tambah pelekat daripada gambar" }, [el("span", { text: "+" }), el("small", { text: "Tambah" })]);
+  tambah.addEventListener("click", () => $("pelekat-fail").click());
+  const tiles = pelekatSenarai.map((id) => {
+    const b = el("button", { type: "button", class: "pelekat-tile", "aria-label": urusPelekat ? "Buang pelekat" : "Hantar pelekat" }, [
+      el("img", { src: `api/inbox/pelekat/${id}`, alt: "", loading: "lazy" }),
+      urusPelekat ? el("span", { class: "pelekat-x", text: "✕" }) : null,
+    ]);
+    b.addEventListener("click", async () => {
+      if (urusPelekat) {
+        if (!confirm("Buang pelekat ini?")) return;
+        try { await post(`api/inbox/pelekat/${id}/buang`, {}); pelekatSenarai = null; await lukisPelekat(); } catch (error) { chatError(error.message); }
+        return;
+      }
+      await hantarSesuatu(`api/inbox/${state.open}/pelekat`, { id });
+      tutupTray();
+    });
+    return b;
+  });
+  const urus = el("button", { type: "button", class: "btn kecil", text: urusPelekat ? "Siap" : "Urus" });
+  urus.addEventListener("click", () => { urusPelekat = !urusPelekat; void lukisPelekat(); });
+  tempat.replaceChildren(...[
+    el("div", { class: "tray-baris" }, [el("p", { class: "tray-tajuk", text: `Pelekat klinik (${pelekatSenarai.length})` }), pelekatSenarai.length ? urus : null]),
+    el("div", { class: "pelekat-grid" }, [tambah, ...tiles]),
+    pelekatSenarai.length ? null : el("p", { class: "tray-nota", text: "Belum ada pelekat. Tekan Tambah untuk jadikan gambar sebagai pelekat, atau Simpan pelekat yang pesakit hantar." }),
+  ].filter(Boolean));
+}
+const pelekatFail = el("input", { type: "file", id: "pelekat-fail", accept: "image/jpeg,image/png,image/webp,image/gif", class: "sorok" });
+document.body.append(pelekatFail);
+pelekatFail.addEventListener("change", async () => {
+  const file = pelekatFail.files?.[0];
+  pelekatFail.value = "";
+  if (!file) return;
+  if (file.size > 5 * 1024 * 1024) return chatError("Gambar terlalu besar (had 5 MB).");
+  try {
+    await post("api/inbox/pelekat", { data: await base64(file) });
+    pelekatSenarai = null;
+    await lukisPelekat();
+  } catch (error) {
+    chatError(error.message);
+  }
+});
+
+function bukaTab(nama) {
+  for (const b of document.querySelectorAll(".tray-tabs button")) b.setAttribute("aria-selected", String(b.dataset.tray === nama));
+  $("tray-emoji").hidden = nama !== "emoji";
+  $("tray-pelekat").hidden = nama !== "pelekat";
+  if (nama === "pelekat") void lukisPelekat();
+  else lukisEmoji();
+}
+for (const b of document.querySelectorAll(".tray-tabs button")) b.addEventListener("click", () => bukaTab(b.dataset.tray));
+function tutupTray() {
+  $("tray").hidden = true;
+  $("emoji-btn").setAttribute("aria-expanded", "false");
+}
+$("emoji-btn").addEventListener("click", () => {
+  const buka = $("tray").hidden;
+  $("tray").hidden = !buka;
+  $("emoji-btn").setAttribute("aria-expanded", String(buka));
+  if (buka) bukaTab(document.querySelector(".tray-tabs [aria-selected=true]")?.dataset.tray ?? "emoji");
+});
+
+// ---------- Sending a picture ----------
+
+function base64(file) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result).split(",")[1] ?? "");
+    reader.onerror = () => reject(new Error("Fail tak dapat dibaca."));
+    reader.readAsDataURL(file);
+  });
+}
+
+/** Sends a picture, sticker or reaction, then shows the chat with it. */
+async function hantarSesuatu(path, body) {
+  if (state.sending || !state.open) return false;
+  state.sending = true;
+  chatError("");
+  try {
+    await post(path, body);
+    state.signature = "x";
+    await loadChat();
+    $("messages").scrollTop = $("messages").scrollHeight;
+    loadList();
+    return true;
+  } catch (error) {
+    chatError(error.message);
+    return false;
+  } finally {
+    state.sending = false;
+  }
+}
+
+let gambarDipilih = null;
+let gambarUrl = "";
+function pilihGambar(file) {
+  if (!file || !file.type.startsWith("image/")) return;
+  if (file.size > 5 * 1024 * 1024) return chatError("Gambar terlalu besar (had 5 MB).");
+  gambarDipilih = file;
+  if (gambarUrl) URL.revokeObjectURL(gambarUrl);
+  gambarUrl = URL.createObjectURL(file);
+  $("hg-img").src = gambarUrl;
+  $("hg-kapsyen").value = $("text").value.trim();
+  $("hg-msg").hidden = true;
+  $("hantar-gambar").showModal();
+  $("hg-kapsyen").focus();
+}
+$("lampir").addEventListener("click", () => $("gambar-fail").click());
+$("gambar-fail").addEventListener("change", () => { pilihGambar($("gambar-fail").files?.[0]); $("gambar-fail").value = ""; });
+$("hg-tutup").addEventListener("click", () => $("hantar-gambar").close());
+$("hantar-gambar").addEventListener("close", () => { gambarDipilih = null; });
+$("hg-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  if (!gambarDipilih) return;
+  const butang = $("hg-hantar");
+  butang.disabled = true;
+  $("hg-msg").textContent = "Menghantar…";
+  $("hg-msg").className = "hg-msg";
+  $("hg-msg").hidden = false;
+  try {
+    const kapsyen = $("hg-kapsyen").value.trim();
+    const ok = await hantarSesuatu(`api/inbox/${state.open}/gambar`, { data: await base64(gambarDipilih), kapsyen });
+    if (ok) {
+      if (kapsyen && kapsyen === $("text").value.trim()) { $("text").value = ""; grow(); }
+      $("hantar-gambar").close();
+    } else {
+      $("hg-msg").textContent = $("chat-error").textContent;
+      $("hg-msg").className = "hg-msg ralat";
+    }
+  } finally {
+    butang.disabled = false;
+  }
+});
+// A picture pasted into the message box, or dropped on the chat, opens the same preview.
+$("text").addEventListener("paste", (event) => {
+  const file = [...(event.clipboardData?.files ?? [])].find((f) => f.type.startsWith("image/"));
+  if (file && state.chat?.bolehBalas) { event.preventDefault(); pilihGambar(file); }
+});
+$("chat").addEventListener("dragover", (event) => { if (state.chat?.bolehBalas && event.dataTransfer?.types.includes("Files")) event.preventDefault(); });
+$("chat").addEventListener("drop", (event) => {
+  const file = [...(event.dataTransfer?.files ?? [])].find((f) => f.type.startsWith("image/"));
+  if (file && state.chat?.bolehBalas) { event.preventDefault(); pilihGambar(file); }
+});
 
 // ---------- What the bot is doing now ----------
 
@@ -430,6 +716,7 @@ function openChat(phone) {
     $("messages").replaceChildren();
     $("text").value = "";
     chatError("");
+    tutupTray();
   }
   $("empty-pane").hidden = true;
   $("chat").hidden = false;

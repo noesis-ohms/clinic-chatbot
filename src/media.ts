@@ -104,7 +104,8 @@ export class MediaStore {
 /** Downloads a WhatsApp media item: Meta gives a short-lived link for the id, which needs the token too. */
 export function graphMediaFetcher(token: string, apiVersion: string, fetchFn: typeof fetch = fetch) {
   const auth = { Authorization: `Bearer ${token}` };
-  return async (mediaId: string): Promise<Gambar> => {
+  /** With asal, the file comes as it is (a sticker stays a WEBP); otherwise it is made small for Claude. */
+  return async (mediaId: string, asal = false): Promise<Gambar> => {
     if (!/^\d{1,30}$/.test(mediaId)) throw new Error("Bad media id");
     const info = await fetchFn(`https://graph.facebook.com/${apiVersion}/${mediaId}`, { headers: auth, signal: AbortSignal.timeout(15_000) });
     if (!info.ok) throw new Error(`Media lookup failed (${info.status})`);
@@ -117,6 +118,97 @@ export function graphMediaFetcher(token: string, apiVersion: string, fetchFn: ty
     if (!file.ok) throw new Error(`Media download failed (${file.status})`);
     const data = Buffer.from(await file.arrayBuffer());
     if (data.length > MAX_MEDIA_BYTES) throw new Error("Image too large");
-    return kecilkan({ mime, data });
+    if (!asal) return kecilkan({ mime, data });
+    const sebenar = jenisSebenar(data);
+    if (!sebenar) throw new Error("Not a picture");
+    return { mime: sebenar, data };
   };
+}
+
+// ---------- What staff send ----------
+
+/** Longest side of a picture staff send: sharp on a phone, well under WhatsApp's 5 MB. */
+export const SISI_HANTAR = 1600;
+
+/** A picture staff send to a patient, as a JPEG. Throws "Bukan gambar" for anything that isn't a picture. */
+export async function gambarUntukHantar(gambar: Gambar): Promise<Gambar> {
+  if (!jenisSebenar(gambar.data)) throw new Error("Bukan gambar");
+  const data = await sharp(gambar.data, { limitInputPixels: 50_000_000 })
+    .rotate()
+    .resize({ width: SISI_HANTAR, height: SISI_HANTAR, fit: "inside", withoutEnlargement: true })
+    .flatten({ background: "#ffffff" })
+    .jpeg({ quality: 80, mozjpeg: true })
+    .toBuffer();
+  return { mime: "image/jpeg", data };
+}
+
+/** WhatsApp's sticker rules: WEBP, 512 × 512, at most 100 KB (animated: 500 KB). */
+export const SISI_PELEKAT = 512;
+export const MAX_PELEKAT_BYTES = 100 * 1024;
+export const MAX_PELEKAT_ANIMASI_BYTES = 500 * 1024;
+
+/** Any picture as a sticker: 512 × 512 on a clear background, as a WEBP under 100 KB. */
+export async function jadiPelekat(gambar: Gambar): Promise<Gambar> {
+  if (!jenisSebenar(gambar.data)) throw new Error("Bukan gambar");
+  const asas = sharp(gambar.data, { limitInputPixels: 50_000_000, animated: false })
+    .rotate()
+    .resize({ width: SISI_PELEKAT, height: SISI_PELEKAT, fit: "contain", background: { r: 0, g: 0, b: 0, alpha: 0 } });
+  for (const quality of [80, 60, 40, 25]) {
+    const data = await asas.clone().webp({ quality, effort: 4 }).toBuffer();
+    if (data.length <= MAX_PELEKAT_BYTES) return { mime: "image/webp", data };
+  }
+  throw new Error("Gambar ini terlalu rumit untuk jadi pelekat. Cuba gambar lain.");
+}
+
+/** A sticker someone sent: kept as it is when it already meets WhatsApp's rules, otherwise remade. */
+export async function pelekatSah(gambar: Gambar): Promise<Gambar> {
+  if (jenisSebenar(gambar.data) === "image/webp" && gambar.data.length <= MAX_PELEKAT_ANIMASI_BYTES) {
+    const meta = await sharp(gambar.data).metadata().catch(() => null);
+    if (meta?.width === SISI_PELEKAT && meta.height === SISI_PELEKAT) return { mime: "image/webp", data: gambar.data };
+  }
+  return jadiPelekat(gambar);
+}
+
+/** The clinic's own stickers, for staff to send: kept until staff remove them. */
+export const MAX_PELEKAT = 60;
+
+export class PelekatStore {
+  private readonly dir: string;
+
+  constructor(dir: string) {
+    this.dir = dir;
+  }
+
+  /** Ids, newest first. */
+  senarai(): string[] {
+    if (!existsSync(this.dir)) return [];
+    return readdirSync(this.dir)
+      .filter((name) => /^[0-9a-f-]{36}\.webp$/.test(name))
+      .map((name) => ({ id: name.slice(0, 36), masa: statSync(join(this.dir, name)).mtimeMs }))
+      .sort((a, b) => b.masa - a.masa)
+      .map((x) => x.id);
+  }
+
+  simpan(pelekat: Gambar): string {
+    if (pelekat.mime !== "image/webp") throw new Error("Pelekat mesti WEBP");
+    if (this.senarai().length >= MAX_PELEKAT) throw new Error(`Had ${MAX_PELEKAT} pelekat. Buang yang lama dahulu.`);
+    mkdirSync(this.dir, { recursive: true, mode: 0o700 });
+    const id = randomUUID();
+    writeFileSync(join(this.dir, `${id}.webp`), pelekat.data, { mode: 0o600 });
+    return id;
+  }
+
+  ambil(id: string): Gambar | null {
+    if (!ID.test(id)) return null;
+    const path = join(this.dir, `${id}.webp`);
+    return existsSync(path) ? { mime: "image/webp", data: readFileSync(path) } : null;
+  }
+
+  buang(id: string): boolean {
+    if (!ID.test(id)) return false;
+    const path = join(this.dir, `${id}.webp`);
+    if (!existsSync(path)) return false;
+    unlinkSync(path);
+    return true;
+  }
 }

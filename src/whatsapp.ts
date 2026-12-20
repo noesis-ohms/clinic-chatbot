@@ -13,7 +13,7 @@ import { createInboxServer, DEFAULT_INBOX_PATH, Inbox } from "./inbox.ts";
 import { DEFAULT_OTAK_PATH, otakReader } from "./otak.ts";
 import { FALLBACK_REPLY } from "./prompt.ts";
 import { cawanganReader, laluan, UTAMA, type Cawangan } from "./cawangan.ts";
-import { graphMediaFetcher, MediaStore } from "./media.ts";
+import { graphMediaFetcher, MediaStore, PelekatStore } from "./media.ts";
 
 // WhatsApp channel, through Meta's WhatsApp Cloud API.
 // Meta sends each patient message to the webhook; the bot answers and replies through the Graph API.
@@ -53,6 +53,8 @@ export interface IncomingWhatsApp {
   media?: { id: string; mime: string };
   /** The picture itself, once fetched: base64 for Claude, and its id in the branch's MediaStore for staff. */
   gambar?: GambarInput & { simpanId?: string };
+  /** For a reaction: the message reacted to (WhatsApp's id) and the emoji; an empty emoji takes the reaction away. */
+  reaksi?: { waId: string; emoji: string };
 }
 
 /** Who a patient is: their phone number, or, when they use a WhatsApp username and hide it, Meta's
@@ -76,7 +78,11 @@ export function parseWebhook(payload: unknown): IncomingWhatsApp[] {
         for (const id of [c.wa_id, c.user_id]) if (typeof id === "string") names.set(id, c.profile.name);
       }
       for (const raw of value?.messages ?? []) {
-        const message = raw as { id?: unknown; from?: unknown; from_user_id?: unknown; type?: unknown; text?: { body?: unknown }; image?: { id?: unknown; mime_type?: unknown; caption?: unknown } };
+        const message = raw as {
+          id?: unknown; from?: unknown; from_user_id?: unknown; type?: unknown; text?: { body?: unknown };
+          image?: { id?: unknown; mime_type?: unknown; caption?: unknown }; sticker?: { id?: unknown; mime_type?: unknown };
+          reaction?: { message_id?: unknown; emoji?: unknown };
+        };
         // The phone number when Meta gives it (it keeps the chat the clinic already has), else the username's id.
         const from = [message.from, message.from_user_id].find((id): id is string => typeof id === "string" && ID_PESAKIT.test(id));
         if (typeof message.id !== "string" || typeof message.type !== "string") continue;
@@ -84,13 +90,17 @@ export function parseWebhook(payload: unknown): IncomingWhatsApp[] {
           console.error("WhatsApp message skipped: no phone number or username id in a form the bot knows.");
           continue;
         }
-        const image = message.type === "image" && typeof message.image?.id === "string" ? message.image : undefined;
+        const image = message.type === "image" && typeof message.image?.id === "string" ? message.image
+          : message.type === "sticker" && typeof message.sticker?.id === "string" ? message.sticker : undefined;
+        const reaction = message.type === "reaction" && typeof message.reaction?.message_id === "string" ? message.reaction : undefined;
+        if (message.type === "reaction" && !reaction) continue;
         messages.push({
           id: message.id,
           from,
           type: message.type,
-          text: typeof message.text?.body === "string" ? message.text.body : typeof image?.caption === "string" ? image.caption : undefined,
+          text: typeof message.text?.body === "string" ? message.text.body : image && "caption" in image && typeof image.caption === "string" ? image.caption : undefined,
           ...(image ? { media: { id: image.id as string, mime: typeof image.mime_type === "string" ? image.mime_type : "" } } : {}),
+          ...(reaction ? { reaksi: { waId: reaction.message_id as string, emoji: typeof reaction.emoji === "string" ? reaction.emoji.slice(0, 16) : "" } } : {}),
           ...(names.has(from) ? { name: names.get(from) } : {}),
           ...(keNombor ? { keNombor } : {}),
         });
@@ -191,6 +201,8 @@ export class WhatsAppBot {
 
   /** Queues a message. Resolves once it has been answered. Meta resends messages, so repeats are skipped. */
   handle(message: IncomingWhatsApp): Promise<void> {
+    // A sticker or a reaction (a thumbs-up, a "thank you") needs no answer: staff see it in the inbox.
+    if (message.type === "sticker" || message.type === "reaction") return Promise.resolve();
     if (this.seen.has(message.id)) return Promise.resolve();
     this.seen.add(message.id);
     if (this.seen.size > 5000) this.seen.delete(this.seen.values().next().value!);
@@ -459,6 +471,49 @@ export function graphSender(token: string, phoneNumberId: string, apiVersion: st
   };
 }
 
+/** Pictures, stickers and reactions staff send from the dashboard. Each resolves to WhatsApp's id for the message. */
+export interface Messenger {
+  gambar: (to: string, gambar: { mime: string; data: Buffer }, kapsyen?: string) => Promise<string | undefined>;
+  pelekat: (to: string, pelekat: { mime: string; data: Buffer }) => Promise<string | undefined>;
+  reaksi: (to: string, waId: string, emoji: string) => Promise<string | undefined>;
+}
+
+export function graphMessenger(token: string, phoneNumberId: string, apiVersion: string, fetchFn: typeof fetch = fetch): Messenger {
+  const base = `https://graph.facebook.com/${apiVersion}/${phoneNumberId}`;
+  const auth = { Authorization: `Bearer ${token}` };
+  // A file goes to Meta first; the message then names it by the id Meta gives.
+  const muatNaik = async (fail: { mime: string; data: Buffer }): Promise<string> => {
+    const form = new FormData();
+    form.append("messaging_product", "whatsapp");
+    form.append("type", fail.mime);
+    form.append("file", new Blob([new Uint8Array(fail.data)], { type: fail.mime }), fail.mime === "image/webp" ? "pelekat.webp" : "gambar.jpg");
+    const response = await fetchFn(`${base}/media`, { method: "POST", headers: auth, body: form, signal: AbortSignal.timeout(45_000) });
+    const result = (await response.json().catch(() => null)) as { id?: unknown } | null;
+    if (!response.ok || typeof result?.id !== "string") throw new Error(`WhatsApp media upload failed (${response.status})`);
+    return result.id;
+  };
+  const hantar = async (to: string, isi: Record<string, unknown>): Promise<string | undefined> => {
+    const response = await fetchFn(`${base}/messages`, {
+      method: "POST",
+      headers: { ...auth, "Content-Type": "application/json" },
+      body: JSON.stringify({ messaging_product: "whatsapp", ...penerima(to), ...isi }),
+      signal: AbortSignal.timeout(15_000),
+    });
+    if (!response.ok) {
+      const detail = await response.text().catch(() => "");
+      throw new Error(`WhatsApp send failed (${response.status}): ${detail.slice(0, 300)}`);
+    }
+    const result = (await response.json().catch(() => null)) as { messages?: { id?: unknown }[] } | null;
+    const id = result?.messages?.[0]?.id;
+    return typeof id === "string" ? id : undefined;
+  };
+  return {
+    gambar: async (to, gambar, kapsyen) => hantar(to, { type: "image", image: { id: await muatNaik(gambar), ...(kapsyen ? { caption: kapsyen } : {}) } }),
+    pelekat: async (to, pelekat) => hantar(to, { type: "sticker", sticker: { id: await muatNaik(pelekat) } }),
+    reaksi: (to, waId, emoji) => hantar(to, { type: "reaction", reaction: { message_id: waId, emoji } }),
+  };
+}
+
 /** E-mails new staff cases when SMTP_USER and SMTP_PASS are set (deploy/setup-email.sh), to the branch's address. */
 function mailStaff(cawangan: Cawangan): ((kes: StaffCase) => Promise<void>) | undefined {
   const user = process.env.SMTP_USER;
@@ -518,7 +573,7 @@ if (import.meta.main) {
   const template = process.env.WHATSAPP_TEMPLATE_APPOINTMENT;
   const ambilMedia = graphMediaFetcher(token, apiVersion);
   type Cabang = {
-    cawangan: Cawangan; inbox: Inbox; bot: WhatsAppBot; media: MediaStore;
+    cawangan: Cawangan; inbox: Inbox; bot: WhatsAppBot; media: MediaStore; messenger: Messenger;
     sendRaw: (to: string, text: string) => Promise<string | undefined>;
     send: (to: string, text: string, jejak?: Jejak) => Promise<void>;
     sendTemplate?: (to: string, params: string[]) => Promise<void>;
@@ -576,7 +631,8 @@ if (import.meta.main) {
       notifyStaff: mailStaff(cawangan),
       pseudonym: (from) => createHmac("sha256", appSecret).update(from).digest("hex").slice(0, 12),
     });
-    const baru: Cabang = { cawangan, inbox, bot, media, sendRaw, send, sendTemplate };
+    const messenger = graphMessenger(token, cawangan.waPhoneId, apiVersion);
+    const baru: Cabang = { cawangan, inbox, bot, media, messenger, sendRaw, send, sendTemplate };
     cabang.set(id, baru);
     return baru;
   };
@@ -603,6 +659,21 @@ if (import.meta.main) {
     const c = cabangUntuk(message.keNombor);
     if (!c) {
       console.error("A message came to a WhatsApp number no branch has: add its phone number ID on the dashboard's Cawangan page.");
+      return;
+    }
+    if (message.reaksi) {
+      c.inbox.reaksi(message.from, message.reaksi.waId, message.reaksi.emoji, "pesakit");
+      return;
+    }
+    if (message.type === "sticker" && message.media) {
+      // A sticker is kept as it is (a WEBP, often animated), for staff to see. The bot does not answer stickers.
+      void ambilMedia(message.media.id, true)
+        .then((g) => c.media.simpan(g))
+        .catch((error: unknown) => {
+          console.error(`WhatsApp sticker not fetched: ${error instanceof Error ? error.message : error}`);
+          return undefined;
+        })
+        .then((simpanId) => c.inbox.incoming({ ...message, ...(simpanId ? { gambar: { simpanId } } : {}) }));
       return;
     }
     if (message.type !== "image" || !message.media) {
@@ -635,9 +706,14 @@ if (import.meta.main) {
   const inboxToken = process.env.INBOX_TOKEN;
   if (inboxToken) {
     const inboxPort = Number(process.env.INBOX_PORT ?? 3003);
-    const untukInbox = (c: Cabang) => ({ inbox: c.inbox, media: c.media, send: c.sendRaw, onStaffReply: (phone: string, text: string) => c.bot.noteStaffReply(phone, text) });
+    const untukInbox = (c: Cabang) => ({
+      inbox: c.inbox, media: c.media, send: c.sendRaw, messenger: c.messenger,
+      onStaffReply: (phone: string, text: string) => c.bot.noteStaffReply(phone, text),
+    });
+    // The clinic's own stickers, the same for every branch.
+    const pelekat = new PelekatStore(`${values.data}/pelekat`);
     createInboxServer({
-      ...untukInbox(utama), token: inboxToken,
+      ...untukInbox(utama), token: inboxToken, pelekat,
       cawangan: (id) => { const c = cabangFor(id); return c ? untukInbox(c) : null; },
     })
       .listen(inboxPort, host, () => console.log(`Inbox for the dashboard: port ${inboxPort}`));

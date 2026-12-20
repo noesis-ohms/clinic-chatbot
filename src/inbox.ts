@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import { dirname } from "node:path";
 import type { Jejak, Langkah } from "./bot.ts";
-import type { MediaStore } from "./media.ts";
+import { gambarUntukHantar, jadiPelekat, pelekatSah, type Gambar, type MediaStore, type PelekatStore } from "./media.ts";
 
 // The inbox: every WhatsApp chat (patient, bot and staff messages), so staff can read and answer from the dashboard.
 // The WhatsApp service owns it and is the only writer. The dashboard reaches it through a small internal API.
@@ -34,8 +34,12 @@ export interface InboxMessage {
   oleh?: string;
   /** For bot replies: how the reply was made (src/bot.ts). */
   jejak?: Jejak;
-  /** A patient's picture, by its id in the branch's MediaStore (kept 7 days). */
+  /** A picture (from the patient or staff), by its id in the branch's MediaStore (kept 7 days). */
   gambar?: string;
+  /** A sticker, the same way. */
+  pelekat?: string;
+  /** Emoji reactions to this message, from the patient and from staff. */
+  reaksi?: { pesakit?: string; staf?: string };
 }
 
 /** What the bot is doing for a chat right now, as the dashboard shows it. */
@@ -116,7 +120,7 @@ export class Inbox {
     const label = MEDIA_LABELS[message.type] ?? `[${message.type}]`;
     const teks = message.type === "text" ? (message.text ?? "") : message.type === "image" && message.text?.trim() ? `${label} ${message.text.trim()}` : label;
     const masuk: InboxMessage = { id: randomUUID(), waId: message.id, dari: "pesakit", teks: teks.slice(0, MAX_TEXT), ts: this.iso() };
-    if (message.gambar?.simpanId) masuk.gambar = message.gambar.simpanId;
+    if (message.gambar?.simpanId) masuk[message.type === "sticker" ? "pelekat" : "gambar"] = message.gambar.simpanId;
     this.push(chat, masuk);
     chat.terakhirPesakit = this.iso();
     chat.belumBaca += 1;
@@ -124,9 +128,14 @@ export class Inbox {
   }
 
   /** A message the bot or staff sent (or tried to send). */
-  outgoing(phone: string, teks: string, dari: "bot" | "staf", waId?: string, failed = false, oleh?: string, jejak?: Jejak): InboxMessage {
+  outgoing(
+    phone: string, teks: string, dari: "bot" | "staf", waId?: string, failed = false, oleh?: string, jejak?: Jejak,
+    lampiran?: { gambar?: string; pelekat?: string },
+  ): InboxMessage {
     const chat = this.chatFor(phone);
     const message: InboxMessage = { id: randomUUID(), dari, teks: teks.slice(0, MAX_TEXT), ts: this.iso(), tanda: failed ? "gagal" : "dihantar" };
+    if (lampiran?.gambar) message.gambar = lampiran.gambar;
+    if (lampiran?.pelekat) message.pelekat = lampiran.pelekat;
     if (waId) message.waId = waId;
     if (oleh) message.oleh = oleh.slice(0, 80);
     if (jejak && dari === "bot") message.jejak = jejak;
@@ -152,6 +161,20 @@ export class Inbox {
       }
       return;
     }
+  }
+
+  /** A reaction: the patient's names the message by WhatsApp's id, staff's by the inbox's own id. An empty emoji takes it away.
+   *  Returns the message reacted to, or null. */
+  reaksi(phone: string, idMesej: string, emoji: string, dari: "pesakit" | "staf"): InboxMessage | null {
+    const message = this.chats.get(phone)?.mesej.find((m) => (dari === "pesakit" ? m.waId === idMesej : m.id === idMesej));
+    if (!message) return null;
+    const reaksi = { ...message.reaksi };
+    if (emoji) reaksi[dari] = emoji.slice(0, 16);
+    else delete reaksi[dari];
+    if (Object.keys(reaksi).length) message.reaksi = reaksi;
+    else delete message.reaksi;
+    this.save();
+    return message;
   }
 
   staffActive(phone: string): boolean {
@@ -290,23 +313,36 @@ export interface InboxServerOptions {
   media?: MediaStore;
   /** Sends a staff message through WhatsApp; returns WhatsApp's message id. */
   send: (to: string, text: string) => Promise<string | undefined>;
+  /** Sends staff's pictures, stickers and reactions through WhatsApp. */
+  messenger?: {
+    gambar: (to: string, gambar: Gambar, kapsyen?: string) => Promise<string | undefined>;
+    pelekat: (to: string, pelekat: Gambar) => Promise<string | undefined>;
+    reaksi: (to: string, waId: string, emoji: string) => Promise<string | undefined>;
+  };
   /** Tells the bot what staff said, so it keeps the thread when it takes over again. */
   onStaffReply?: (phone: string, text: string) => void;
+  /** The clinic's stickers, the same for every branch. */
+  pelekat?: PelekatStore;
   /** Another branch's inbox, for requests with ?cawangan=<id>. Null when there is no such branch. */
-  cawangan?: (id: string) => Pick<InboxServerOptions, "inbox" | "send" | "onStaffReply" | "media"> | null;
+  cawangan?: (id: string) => Pick<InboxServerOptions, "inbox" | "send" | "onStaffReply" | "media" | "messenger"> | null;
 }
+
+/** A picture staff send: at most 5 MB, as base64 in JSON. */
+const MAX_GAMBAR_BODY = 7 * 1024 * 1024;
+/** The emoji WhatsApp takes as a reaction: one emoji, maybe with a skin tone or joiners. */
+const SATU_EMOJI = /^(?:\p{Extended_Pictographic}|\p{Emoji_Presentation}|\p{Regional_Indicator}|\p{Emoji_Modifier}|\u200d|\ufe0f|\u20e3|[#*0-9])+$/u;
 
 function json(res: ServerResponse, code: number, body: unknown): void {
   res.writeHead(code, { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" });
   res.end(JSON.stringify(body));
 }
 
-async function readJson(req: IncomingMessage): Promise<Record<string, unknown> | null> {
+async function readJson(req: IncomingMessage, limit = 64 * 1024): Promise<Record<string, unknown> | null> {
   const chunks: Buffer[] = [];
   let size = 0;
   for await (const chunk of req) {
     size += (chunk as Buffer).length;
-    if (size > 64 * 1024) return null;
+    if (size > limit) return null;
     chunks.push(chunk as Buffer);
   }
   try {
@@ -324,7 +360,8 @@ function hasToken(header: string | undefined, token: string): boolean {
 }
 
 /** GET /chats, GET /chats/:phone, POST /chats/:phone/hantar {teks}, POST /chats/:phone/ambil {staf}, POST /chats/:phone/baca,
- *  POST /chats/:phone/tanda {pin?, label?} */
+ *  POST /chats/:phone/tanda {pin?, label?}, POST /chats/:phone/gambar {data, kapsyen?}, POST /chats/:phone/pelekat {id | media},
+ *  POST /chats/:phone/reaksi {mesej, emoji}, GET /pelekat, GET /pelekat/:id, POST /pelekat {data | media}, POST /pelekat/:id/buang */
 export function createInboxServer(options: InboxServerOptions): Server {
   return createServer(async (req, res) => {
     if (!hasToken(req.headers.authorization, options.token)) return json(res, 401, { ralat: "Ditolak." });
@@ -332,8 +369,39 @@ export function createInboxServer(options: InboxServerOptions): Server {
     const pilih = url.searchParams.get("cawangan");
     const cabang = pilih && options.cawangan ? options.cawangan(pilih) : options;
     if (!cabang) return json(res, 404, { ralat: "Cawangan ini belum ada nombor WhatsApp." });
-    const { inbox, send, onStaffReply, media } = cabang;
+    const { inbox, send, onStaffReply, media, messenger } = cabang;
+    const pelekat = options.pelekat;
     if (url.pathname === "/chats" && req.method === "GET") return json(res, 200, { chats: inbox.list() });
+    const fail = (res2: ServerResponse, g: Gambar) => {
+      res2.writeHead(200, { "Content-Type": g.mime, "Content-Length": g.data.length, "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff" });
+      res2.end(g.data);
+    };
+
+    // The clinic's stickers.
+    if (url.pathname === "/pelekat" && req.method === "GET") return json(res, 200, { pelekat: pelekat?.senarai() ?? [] });
+    const pelekatMatch = /^\/pelekat\/([0-9a-f-]{36})(\/buang)?$/.exec(url.pathname);
+    if (pelekatMatch && req.method === "GET" && !pelekatMatch[2]) {
+      const g = pelekat?.ambil(pelekatMatch[1]!);
+      return g ? fail(res, g) : json(res, 404, { ralat: "Pelekat tiada." });
+    }
+    if (pelekatMatch?.[2] && req.method === "POST") {
+      return pelekat?.buang(pelekatMatch[1]!) ? json(res, 200, { ok: true }) : json(res, 404, { ralat: "Pelekat tiada." });
+    }
+    if (url.pathname === "/pelekat" && req.method === "POST") {
+      if (!pelekat) return json(res, 503, { ralat: "Pelekat belum aktif." });
+      const body = await readJson(req, MAX_GAMBAR_BODY);
+      if (!body) return json(res, 400, { ralat: "Gambar terlalu besar (had 5 MB) atau data tidak sah." });
+      try {
+        // From a file staff chose, or a sticker a patient sent (kept 7 days in the branch's pictures).
+        const dariMedia = typeof body.media === "string" ? media?.ambil(body.media) : null;
+        if (typeof body.media === "string" && !dariMedia) return json(res, 404, { ralat: "Pelekat itu sudah dipadam." });
+        const g = dariMedia ? await pelekatSah(dariMedia) : await jadiPelekat({ mime: "", data: Buffer.from(String(body.data ?? ""), "base64") });
+        return json(res, 200, { id: pelekat.simpan(g) });
+      } catch (error) {
+        const message = error instanceof Error ? error.message : "";
+        return json(res, 400, { ralat: /^(Bukan|Had|Gambar)/.test(message) ? (message === "Bukan gambar" ? "Fail ini bukan gambar." : message) : "Gambar ini tidak dapat dijadikan pelekat." });
+      }
+    }
     const mediaMatch = /^\/media\/([0-9a-f-]{36})$/.exec(url.pathname);
     if (mediaMatch && req.method === "GET") {
       const gambar = media?.ambil(mediaMatch[1]!);
@@ -342,15 +410,16 @@ export function createInboxServer(options: InboxServerOptions): Server {
       res.end(gambar.data);
       return;
     }
-    const match = /^\/chats\/(\d{6,20}|[A-Za-z]{2}\.[A-Za-z0-9_-]{1,128})(?:\/(hantar|ambil|baca|tanda))?$/.exec(url.pathname);
+    const match = /^\/chats\/(\d{6,20}|[A-Za-z]{2}\.[A-Za-z0-9_-]{1,128})(?:\/(hantar|ambil|baca|tanda|gambar|pelekat|reaksi))?$/.exec(url.pathname);
     if (!match) return json(res, 404, { ralat: "Tiada." });
     const [, phone, action] = match as unknown as [string, string, string | undefined];
     const chat = inbox.get(phone);
     if (!chat) return json(res, 404, { ralat: "Chat tiada." });
     if (!action && req.method === "GET") return json(res, 200, chat);
     if (!action || req.method !== "POST") return json(res, 405, { ralat: "Tidak dibenarkan." });
-    const body = await readJson(req);
-    if (!body) return json(res, 400, { ralat: "Data tidak sah." });
+    const body = await readJson(req, action === "gambar" ? MAX_GAMBAR_BODY : undefined);
+    if (!body) return json(res, 400, { ralat: action === "gambar" ? "Gambar terlalu besar (had 5 MB)." : "Data tidak sah." });
+    const oleh = typeof body.oleh === "string" ? body.oleh : undefined;
 
     if (action === "baca") {
       inbox.markRead(phone);
@@ -365,6 +434,50 @@ export function createInboxServer(options: InboxServerOptions): Server {
       inbox.setStaff(phone, body.staf === true);
       return json(res, 200, { ok: true, stafAktif: inbox.staffActive(phone) });
     }
+    if (!inbox.canReply(phone) && (action === "gambar" || action === "pelekat" || action === "reaksi")) {
+      return json(res, 409, { ralat: "Sudah lebih 24 jam sejak pesakit mesej. WhatsApp hanya benarkan balasan selepas pesakit mesej semula." });
+    }
+    if (action === "reaksi") {
+      const emoji = typeof body.emoji === "string" ? body.emoji : "";
+      if (emoji && !SATU_EMOJI.test(emoji)) return json(res, 400, { ralat: "Reaksi mesti satu emoji." });
+      const sasaran = chat.mesej.find((m) => m.id === body.mesej);
+      if (!sasaran?.waId) return json(res, 404, { ralat: "Mesej ini tidak boleh diberi reaksi." });
+      if (!messenger) return json(res, 503, { ralat: "Reaksi belum aktif." });
+      try {
+        await messenger.reaksi(phone, sasaran.waId, emoji);
+      } catch (error) {
+        console.error(`Staff reaction not sent: ${error instanceof Error ? error.message : error}`);
+        return json(res, 502, { ralat: "WhatsApp tidak menerima reaksi ini. Cuba lagi sebentar." });
+      }
+      return json(res, 200, inbox.reaksi(phone, sasaran.id, emoji, "staf"));
+    }
+    if (action === "gambar" || action === "pelekat") {
+      if (!messenger || !media) return json(res, 503, { ralat: "Hantar gambar belum aktif." });
+      let g: Gambar | null = null;
+      const kapsyen = action === "gambar" && typeof body.kapsyen === "string" ? body.kapsyen.trim().slice(0, 1024) : "";
+      try {
+        if (action === "gambar") g = await gambarUntukHantar({ mime: "", data: Buffer.from(String(body.data ?? ""), "base64") });
+        else {
+          const asal = typeof body.id === "string" ? pelekat?.ambil(body.id) : typeof body.media === "string" ? media.ambil(body.media) : null;
+          g = asal ? await pelekatSah(asal) : null;
+        }
+      } catch {
+        g = null;
+      }
+      if (!g) return json(res, 400, { ralat: action === "gambar" ? "Fail ini bukan gambar." : "Pelekat tiada atau sudah dipadam." });
+      // Kept like a patient's picture (7 days), so the chat shows what staff sent.
+      const simpanId = media.simpan(g);
+      const teksSimpan = action === "gambar" ? `[Gambar]${kapsyen ? ` ${kapsyen}` : ""}` : "[Pelekat]";
+      try {
+        const waId = action === "gambar" ? await messenger.gambar(phone, g, kapsyen || undefined) : await messenger.pelekat(phone, g);
+        const message = inbox.outgoing(phone, teksSimpan, "staf", waId, false, oleh, undefined, { [action]: simpanId });
+        onStaffReply?.(phone, teksSimpan);
+        return json(res, 200, message);
+      } catch (error) {
+        console.error(`Staff ${action === "gambar" ? "picture" : "sticker"} not sent: ${error instanceof Error ? error.message : error}`);
+        return json(res, 502, { ralat: "WhatsApp tidak menerima fail ini. Cuba lagi sebentar." });
+      }
+    }
     const teks = typeof body.teks === "string" ? body.teks.trim() : "";
     if (!teks) return json(res, 400, { ralat: "Tulis mesej dahulu." });
     if (teks.length > MAX_TEXT) return json(res, 400, { ralat: "Mesej terlalu panjang." });
@@ -373,7 +486,7 @@ export function createInboxServer(options: InboxServerOptions): Server {
     }
     try {
       const waId = await send(phone, teks);
-      const message = inbox.outgoing(phone, teks, "staf", waId, false, typeof body.oleh === "string" ? body.oleh : undefined);
+      const message = inbox.outgoing(phone, teks, "staf", waId, false, oleh);
       onStaffReply?.(phone, teks);
       return json(res, 200, message);
     } catch (error) {
