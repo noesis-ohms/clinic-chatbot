@@ -77,7 +77,9 @@ const SECURITY_HEADERS = {
   "X-Content-Type-Options": "nosniff",
   "Referrer-Policy": "no-referrer",
   // blob: pictures are the staff's own file, shown before it is sent.
-  "Content-Security-Policy": "default-src 'self'; img-src 'self' blob:; frame-ancestors 'none'",
+  "Content-Security-Policy": "default-src 'self'; img-src 'self' blob:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
+  "Permissions-Policy": "camera=(), microphone=(), geolocation=(), payment=()",
+  "Cross-Origin-Opener-Policy": "same-origin",
 };
 
 export interface DashboardOptions {
@@ -298,7 +300,10 @@ export function createDashboardServer({
   return createServer(async (req, res) => {
     const url = new URL(req.url ?? "/", "http://localhost");
     const secure = req.headers["x-forwarded-proto"] === "https";
-    const ip = String(req.headers["x-forwarded-for"] ?? "").split(",")[0]!.trim() || req.socket.remoteAddress || "?";
+    // The address Traefik saw: the LAST entry of X-Forwarded-For. Earlier entries come from the browser and can be
+    // anything, so trusting them would let someone dodge the sign-in limit by changing the header each try.
+    const ip = String(req.headers["x-forwarded-for"] ?? "").split(",").at(-1)!.trim() || req.socket.remoteAddress || "?";
+    if (secure) res.setHeader("Strict-Transport-Security", "max-age=31536000");
     const signIn = (user: Pengguna, code: number, body: unknown) => {
       res.setHeader("Set-Cookie", sessionCookie(makeSession(key, user), secure));
       sendJson(res, code, body);

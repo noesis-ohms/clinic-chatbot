@@ -74,6 +74,12 @@ function hashPassword(password: string, salt = randomBytes(16).toString("hex")):
 export function checkPassword(password: string): string | null {
   if (password.length < 8) return "Kata laluan sekurang-kurangnya 8 aksara.";
   if (password.length > 200) return "Kata laluan terlalu panjang.";
+  // The first passwords anyone guessing tries.
+  const p = password.toLowerCase();
+  if (/^(.)\1+$/.test(p) || "01234567890123456789".includes(p) || "98765432109876543210".includes(p) || "abcdefghijklmnopqrstuvwxyz".includes(p) || "qwertyuiopasdfghjklzxcvbnm".includes(p)
+    || /^(password|passw0rd|katalaluan|klinik|clinic|admin|welcome|iloveyou|sayang|malaysia|teratai|tropika|alfatih|chatyclinic)\d{0,6}[!@#.]?$/.test(p)) {
+    return "Kata laluan ini terlalu mudah diteka. Pilih yang lain.";
+  }
   return null;
 }
 
