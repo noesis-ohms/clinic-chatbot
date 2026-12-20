@@ -21,6 +21,7 @@
     }
     select.value = l.bulan;
     $("caj").value = String(l.cajPeratus);
+    $("server").value = String(l.serverRm);
 
     // A month that has not ended yet is a partial report: say up to when.
     const hariIni = new Date(new Date(l.dibuat).getTime() + 8 * 3_600_000).toISOString().slice(0, 10);
@@ -32,11 +33,16 @@
     $("k-tarikh").textContent = tarikhPenuh(new Date(l.dibuat));
     const kod = (window.cawanganKini || "teratai").slice(0, 3).toUpperCase();
     $("k-rujukan").textContent = `LK-${kod}-${l.bulan.replace("-", "")}`;
+    const t = l.token;
+    const jumlahToken = t.input + t.output + t.cacheRead + t.cacheWrite;
     $("k-api-info").textContent =
-      `${nombor(l.mesej)} balasan WhatsApp · USD ${l.kosUsd.toFixed(4)} × RM${l.kadar.toFixed(4)}`;
+      `${nombor(l.mesej)} balasan WhatsApp · ${nombor(jumlahToken)} token · USD ${l.kosUsd.toFixed(4)} × RM${l.kadar.toFixed(4)}`;
     $("k-api").textContent = rm(l.kosRm);
     $("k-caj-label").textContent = `Caj perkhidmatan (${l.cajPeratus}%)`;
     $("k-caj").textContent = rm(l.cajRm);
+    $("k-server").textContent = rm(l.serverRm);
+    $("k-server-baris").hidden = l.serverRm === 0;
+    $("k-token").textContent = nombor(jumlahToken);
     $("k-jumlah").textContent = `RM ${rm(l.jumlahRm)}`;
     $("k-mesej").textContent = nombor(l.mesej);
     $("k-perbualan").textContent = nombor(l.perbualan);
@@ -47,7 +53,7 @@
     if (!l.hari.length) {
       const tr = el("tr", null, "kosong");
       const td = el("td", "Tiada balasan bot pada bulan ini.");
-      td.colSpan = 3;
+      td.colSpan = 4;
       tr.append(td);
       body.append(tr);
     }
@@ -57,6 +63,7 @@
       tr.append(
         el("td", d.toLocaleDateString("ms-MY", { weekday: "short", day: "numeric", month: "short", timeZone: "UTC" })),
         el("td", nombor(h.mesej), "nombor"),
+        el("td", nombor(h.token), "nombor"),
         el("td", (h.kosUsd * l.kadar).toFixed(4), "nombor"),
       );
       body.append(tr);
@@ -67,7 +74,8 @@
     $("k-nota").replaceChildren(
       el("p", "Kos API dikira ikut harga senarai Claude bagi token yang digunakan oleh setiap balasan bot dalam bulan ini (waktu Malaysia)."),
       el("p", `Kadar tukaran: 1 USD = RM${l.kadar.toFixed(4)} (${sumber}).`),
-      el("p", "Tidak termasuk kos pelayan (VPS), WhatsApp, atau penggunaan Latih bot dan Otak bot di dashboard."),
+      el("p", `Token: ${nombor(t.input)} input, ${nombor(t.output)} output, ${nombor(t.cacheRead)} baca cache, ${nombor(t.cacheWrite)} tulis cache.`),
+      el("p", "Kos penyelenggaraan server ialah caj tetap bulanan. Tidak termasuk caj WhatsApp daripada Meta, atau penggunaan Latih bot dan Otak bot di dashboard."),
     );
     document.title = `Laporan kos ${namaBulan(l.bulan)} · chatyclinic`;
   }
@@ -76,6 +84,7 @@
     const q = new URLSearchParams();
     if ($("bulan").value) q.set("bulan", $("bulan").value);
     q.set("caj", $("caj").value || "20");
+    q.set("server", $("server").value || "0");
     const res = await fetch(`api/laporan?${q}`);
     const out = await res.json().catch(() => ({}));
     if (!res.ok) {
@@ -90,6 +99,7 @@
 
   $("bulan").addEventListener("change", muat);
   $("caj").addEventListener("change", muat);
+  $("server").addEventListener("change", muat);
   $("cetak").addEventListener("click", () => window.print());
   muat();
 })();

@@ -108,16 +108,17 @@ function renderOverview(stats) {
   $("hero-conversations").textContent = numberFormat.format(t.conversations);
   $("hero-messages").textContent = `${numberFormat.format(t.messages)} mesej`;
   const latency = t.avgLatencyMs === null ? "–" : `${(t.avgLatencyMs / 1000).toFixed(1)} s`;
-  $("tiles").replaceChildren(
+  $("tiles").replaceChildren(...[
     tile("Kecemasan", numberFormat.format(t.kecemasan), "Bot suruh hubungi 999",
       t.kecemasan > 0 ? { level: "critical", text: "Semak segera" } : null),
     tile("Perlu tindakan staf", numberFormat.format(t.perluStaf), "Temujanji, aduan, mahu bercakap dengan staf",
       t.perluStaf > 0 ? { level: "warning", text: "Perlu disusuli" } : null, "#tindakan"),
     tile("Tiada dalam FAQ", numberFormat.format(t.maklumatTiada), "Soalan yang bot tak dapat jawab", null, "#soalan"),
     tile("Purata masa balas", latency, "Dari soalan hingga balasan"),
-    tile("Anggaran kos API", `RM ${(t.costUsd * stats.kadar.myr).toFixed(2)}`, notaKadar(t.costUsd, stats.kadar)),
+    // Only the owner gets the cost; for everyone else it is null.
+    typeof t.costUsd === "number" ? tile("Anggaran kos API", `RM ${(t.costUsd * stats.kadar.myr).toFixed(2)}`, notaKadar(t.costUsd, stats.kadar)) : null,
     tileRalat(stats),
-  );
+  ].filter(Boolean));
 }
 
 /** Errors and refusals, with "Tandakan selesai" once staff have dealt with the errors. */

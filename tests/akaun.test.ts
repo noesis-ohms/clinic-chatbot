@@ -299,7 +299,7 @@ test("password guesses sent all at once are still limited", async () => {
   }
 });
 
-test("the monthly cost report is for the owner only, other master admins included", async () => {
+test("the monthly cost report and the bot's cost are for the owner only, other master admins included", async () => {
   const { base, close } = await start();
   try {
     const owner = cookieOf(await post(base, "/api/masuk/mula", { nama: "Farhan", username: "farhan", password: "kuat12345", kataLaluanLama: "rahsia-lama" }));
@@ -308,12 +308,17 @@ test("the monthly cost report is for the owner only, other master admins include
     for (const cookie of [admin, manager]) {
       assert.equal((await fetch(`${base}/api/laporan`, { headers: { Cookie: cookie } })).status, 403);
       assert.equal((await fetch(`${base}/laporan.html`, { headers: { Cookie: cookie }, redirect: "manual" })).status, 302);
+      assert.equal((await (await fetch(`${base}/api/stats`, { headers: { Cookie: cookie } })).json()).totals.costUsd, null);
     }
+    assert.equal(typeof (await (await fetch(`${base}/api/stats`, { headers: { Cookie: owner } })).json()).totals.costUsd, "number");
     const res = await fetch(`${base}/api/laporan?caj=20`, { headers: { Cookie: owner } });
     assert.equal(res.status, 200);
     const laporan = await res.json();
     assert.equal(laporan.mesej, 1);
     assert.equal(laporan.cajPeratus, 20);
+    assert.equal(laporan.serverRm, 500);
+    assert.equal(typeof laporan.token.input, "number");
+    assert.equal((await (await fetch(`${base}/api/laporan?server=300`, { headers: { Cookie: owner } })).json()).serverRm, 300);
     assert.equal(laporan.olehNama, "Farhan");
     assert.equal((await fetch(`${base}/laporan.html`, { headers: { Cookie: owner } })).status, 200);
   } finally {

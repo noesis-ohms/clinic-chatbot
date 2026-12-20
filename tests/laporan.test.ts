@@ -9,7 +9,7 @@ const rec = (ts: string, conversationId: string, input: number): ChatRecord => (
   usage: { input, output: 0, cacheRead: 0, cacheWrite: 0 },
 });
 
-test("a month's report: Malaysia-time days, cost in RM, the service charge, and a total that adds up", () => {
+test("a month's report: Malaysia-time days, cost in RM, tokens, the service charge, server upkeep, and a total that adds up", () => {
   const records = [
     rec("2026-11-30T16:30:00Z", "a", 1_000_000), // 4.30pm on 30 Nov UTC = 12.30am on 1 Dec in Malaysia
     rec("2026-12-01T03:00:00Z", "a", 1_000_000),
@@ -22,12 +22,15 @@ test("a month's report: Malaysia-time days, cost in RM, the service charge, and 
   assert.ok(Math.abs(l.kosUsd - 0.4) < 1e-9); // 4M input tokens at USD 0.10 per million
   assert.equal(l.kosRm, 1.7);
   assert.equal(l.cajRm, 0.34);
-  assert.equal(l.jumlahRm, 2.04);
-  assert.deepEqual(l.hari.map((h) => [h.tarikh, h.mesej]), [["2026-12-01", 2], ["2026-12-15", 1]]);
+  assert.equal(l.serverRm, 500);
+  assert.equal(l.jumlahRm, 502.04);
+  assert.deepEqual(l.token, { input: 4_000_000, output: 0, cacheRead: 0, cacheWrite: 0 });
+  assert.deepEqual(l.hari.map((h) => [h.tarikh, h.mesej, h.token]), [["2026-12-01", 2, 2_000_000], ["2026-12-15", 1, 2_000_000]]);
+  assert.equal(laporanBulan(records, "2026-12", 4.25, 20, 350.5).jumlahRm, 352.54);
   assert.deepEqual(bulanAda(records), ["2026-12", "2026-11"]);
 });
 
-test("a month with no replies claims nothing", () => {
+test("a month with no replies claims only the server upkeep", () => {
   const l = laporanBulan([], "2027-01", 4.25);
-  assert.deepEqual([l.mesej, l.kosRm, l.cajRm, l.jumlahRm, l.cajPeratus], [0, 0, 0, 0, 20]);
+  assert.deepEqual([l.mesej, l.kosRm, l.cajRm, l.serverRm, l.jumlahRm, l.cajPeratus], [0, 0, 0, 500, 500, 20]);
 });

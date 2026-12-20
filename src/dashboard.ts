@@ -14,7 +14,7 @@ import { DEFAULT_KES_PATH, KesStore } from "./kes.ts";
 import {
   Akaun, awam, boleh, clearCookie, DEFAULT_USERS_PATH, LoginLimiter, makeSession, readSession, sessionCookie, sessionSecret, type Pengguna,
 } from "./pengguna.ts";
-import { bulanAda, CAJ_LALAI, laporanBulan } from "./laporan.ts";
+import { bulanAda, CAJ_LALAI, laporanBulan, SERVER_LALAI } from "./laporan.ts";
 import { ambilKadar, KADAR_SETIAP_MS, loadKadar, saveKadar } from "./kadar.ts";
 import { bacaExcelRoster, gabung, loadRoster, saveRoster, segerakKlinikOS, tarikhMalaysia, type KlinikOSOptions } from "./roster.ts";
 import { computeStats, RANGES, type RangeKey } from "./stats.ts";
@@ -116,7 +116,7 @@ const ROSTER_SETIAP_MS = 30 * 60 * 1000;
 const MAX_ROSTER_BODY = 3 * 1024 * 1024;
 
 /** Passes an inbox request on to the WhatsApp service, which holds the chats and the WhatsApp key. */
-async function forwardInbox(res: ServerResponse, inbox: DashboardOptions["inbox"], path: string, cawangan: string, body?: unknown): Promise<void> {
+async function forwardInbox(res: ServerResponse, inbox: DashboardOptions["inbox"], path: string, cawangan: string, body?: unknown, ubah?: (data: unknown) => unknown): Promise<void> {
   if (!inbox) return sendJson(res, 503, { ralat: "Peti masuk belum aktif: bot WhatsApp perlu berjalan dengan INBOX_TOKEN." });
   try {
     const pilih = cawangan === UTAMA ? "" : `?cawangan=${encodeURIComponent(cawangan)}`;
@@ -126,10 +126,25 @@ async function forwardInbox(res: ServerResponse, inbox: DashboardOptions["inbox"
       body: body === undefined ? undefined : JSON.stringify(body),
       signal: AbortSignal.timeout(20_000),
     });
-    sendJson(res, response.status, await response.json().catch(() => ({ ralat: "Jawapan tidak sah." })));
+    const data: unknown = await response.json().catch(() => ({ ralat: "Jawapan tidak sah." }));
+    sendJson(res, response.status, ubah && response.ok ? ubah(data) : data);
   } catch {
     sendJson(res, 502, { ralat: "Tidak dapat menghubungi bot WhatsApp. Pastikan ia berjalan." });
   }
+}
+
+/** A chat as staff other than the owner see it: each reply's trace without its cost. */
+function buangKosJejak(data: unknown): unknown {
+  const chat = data as { mesej?: Array<{ jejak?: Record<string, unknown> }> };
+  if (!Array.isArray(chat?.mesej)) return data;
+  return {
+    ...chat,
+    mesej: chat.mesej.map((m) => {
+      if (!m.jejak) return m;
+      const { kosUsd: _kos, ...jejak } = m.jejak;
+      return { ...m, jejak };
+    }),
+  };
 }
 
 /** A patient's picture from the inbox, passed on as it is. Only signed-in staff reach this. */
@@ -520,11 +535,15 @@ export function createDashboardServer({
       return sendJson(res, 200, kes.get(kesMatch[1]!));
     }
 
+    // What the bot costs (RM, tokens) is for the software owner only.
+    const pemilik = !password || user.pemilik === true;
+    const tanpaKos = pemilik ? undefined : buangKosJejak;
+
     if (url.pathname === "/api/inbox" && req.method === "GET") return forwardInbox(res, inbox, "/chats", cab.cawangan.id);
     const mediaMatch = /^\/api\/inbox\/media\/([0-9a-f-]{36})$/.exec(url.pathname);
     if (mediaMatch && req.method === "GET") return forwardMedia(res, inbox, mediaMatch[1]!, cab.cawangan.id);
     const inboxMatch = /^\/api\/inbox\/(\d{6,20})(?:\/(hantar|ambil|baca|tanda))?$/.exec(url.pathname);
-    if (inboxMatch && !inboxMatch[2] && req.method === "GET") return forwardInbox(res, inbox, `/chats/${inboxMatch[1]}`, cab.cawangan.id);
+    if (inboxMatch && !inboxMatch[2] && req.method === "GET") return forwardInbox(res, inbox, `/chats/${inboxMatch[1]}`, cab.cawangan.id, undefined, tanpaKos);
     if (inboxMatch?.[2] && req.method === "POST") {
       if (!fromDashboard(req)) return sendJson(res, 403, { ralat: "Ditolak." });
       const body = await readJson(req);
@@ -625,7 +644,6 @@ export function createDashboardServer({
     if (url.pathname === "/api/kadar" && req.method === "GET") return sendJson(res, 200, kadar);
 
     // ---------- Monthly cost report: the software owner's claim ----------
-    const pemilik = !password || user.pemilik === true;
     if ((url.pathname === "/laporan.html" || url.pathname === "/api/laporan") && !pemilik) {
       if (url.pathname === "/api/laporan") return sendJson(res, 403, { ralat: "Hanya pemilik boleh lihat laporan kos." });
       res.writeHead(302, { ...SECURITY_HEADERS, Location: "./" }).end();
@@ -639,8 +657,10 @@ export function createDashboardServer({
       const bulan = /^\d{4}-\d{2}$/.test(diminta) ? diminta : (ada[0] ?? semasa);
       const caj = Number(url.searchParams.get("caj") ?? CAJ_LALAI);
       const peratus = Number.isFinite(caj) && caj >= 0 && caj <= 100 ? caj : CAJ_LALAI;
+      const pelayan = Number(url.searchParams.get("server") ?? SERVER_LALAI);
+      const serverRm = Number.isFinite(pelayan) && pelayan >= 0 && pelayan <= 100_000 ? pelayan : SERVER_LALAI;
       return sendJson(res, 200, {
-        ...laporanBulan(records, bulan, kadar.myr, peratus),
+        ...laporanBulan(records, bulan, kadar.myr, peratus, serverRm),
         bulanAda: ada.includes(semasa) ? ada : [semasa, ...ada],
         kadarInfo: kadar, olehNama: user.nama, dibuat: new Date().toISOString(), cawangan: cab.cawangan.nama,
       });
@@ -654,7 +674,8 @@ export function createDashboardServer({
       const stats = statsFor(cab, range);
       const flagged = stats.flagged.map((row) => ({ ...row, status: kes.get(row.conversationId) }));
       res.writeHead(200, { ...SECURITY_HEADERS, "Content-Type": "application/json; charset=utf-8" });
-      res.end(JSON.stringify({ ...stats, flagged, kadar, ralatSelesai: ralatSelesai(cab) }));
+      const totals = pemilik ? stats.totals : { ...stats.totals, costUsd: null };
+      res.end(JSON.stringify({ ...stats, totals, flagged, kadar, ralatSelesai: ralatSelesai(cab) }));
       return;
     }
     sendFile(res, url.pathname);

@@ -35,7 +35,7 @@ td small { display: block; color: var(--k-pudar); font-size: 12.5px; margin-top:
 .jadual-kos tfoot th { font-size: 16px; text-transform: none; letter-spacing: 0; color: #111a3a; border-bottom: 0; border-top: 2px solid #111a3a; padding-top: 14px; }
 .jadual-kos tfoot th.nombor { color: var(--k-hijau); font-size: 20px; }
 
-.ringkas { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin: 26px 0 8px; }
+.ringkas { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin: 26px 0 8px; }
 .ringkas div { background: #f4f3fb; border-radius: 10px; padding: 12px 14px; display: flex; flex-direction: column; gap: 2px; }
 .ringkas span { font-size: 12px; color: var(--k-pudar); }
 .ringkas b { font-size: 18px; font-variant-numeric: tabular-nums; }
@@ -52,7 +52,7 @@ td small { display: block; color: var(--k-pudar); font-size: 12.5px; margin-top:
   .kepala { flex-direction: column; }
   .tajuk { text-align: left; }
   .meta { grid-template-columns: 1fr 1fr; }
-  .ringkas { grid-template-columns: 1fr; }
+  .ringkas { grid-template-columns: repeat(2, 1fr); }
 }
 
 @media print {

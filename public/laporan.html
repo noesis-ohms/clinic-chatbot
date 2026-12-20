@@ -19,6 +19,7 @@
         <h1>Laporan kos</h1>
         <label>Bulan <select id="bulan"></select></label>
         <label>Caj perkhidmatan <span class="peratus"><input id="caj" type="number" min="0" max="100" step="1" value="20">%</span></label>
+        <label>Penyelenggaraan server <span class="peratus">RM <input id="server" type="number" min="0" max="100000" step="10" value="500"></span></label>
         <button type="button" class="btn primary" id="cetak">Cetak / Simpan PDF</button>
       </header>
       <p class="msg" id="msg" role="status" hidden></p>
@@ -53,6 +54,10 @@
               <td><b id="k-caj-label">Caj perkhidmatan</b><small>Penyelenggaraan, pemantauan dan sokongan chatbot</small></td>
               <td class="nombor" id="k-caj"></td>
             </tr>
+            <tr id="k-server-baris">
+              <td><b>Kos penyelenggaraan server</b><small>Pelayan (VPS), domain, sijil keselamatan, sandaran dan kemas kini bulanan</small></td>
+              <td class="nombor" id="k-server"></td>
+            </tr>
           </tbody>
           <tfoot><tr><th>Jumlah tuntutan</th><th class="nombor" id="k-jumlah"></th></tr></tfoot>
         </table>
@@ -61,11 +66,12 @@
           <div><span>Balasan bot</span><b id="k-mesej"></b></div>
           <div><span>Perbualan</span><b id="k-perbualan"></b></div>
           <div><span>Purata setiap balasan</span><b id="k-purata"></b></div>
+          <div><span>Token digunakan</span><b id="k-token"></b></div>
         </section>
 
         <h3>Butiran harian</h3>
         <table class="harian">
-          <thead><tr><th>Tarikh</th><th class="nombor">Balasan</th><th class="nombor">Kos API (RM)</th></tr></thead>
+          <thead><tr><th>Tarikh</th><th class="nombor">Balasan</th><th class="nombor">Token</th><th class="nombor">Kos API (RM)</th></tr></thead>
           <tbody id="k-hari"></tbody>
         </table>
 
