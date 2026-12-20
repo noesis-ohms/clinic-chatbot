@@ -323,12 +323,15 @@ export interface InboxServerOptions {
   onStaffReply?: (phone: string, text: string) => void;
   /** The clinic's stickers, the same for every branch. */
   pelekat?: PelekatStore;
+  /** A staff message WhatsApp would not take (past the 24-hour window): for the message log. */
+  onDisekat?: (phone: string, jenis: string, sebab: string) => void;
   /** Another branch's inbox, for requests with ?cawangan=<id>. Null when there is no such branch. */
-  cawangan?: (id: string) => Pick<InboxServerOptions, "inbox" | "send" | "onStaffReply" | "media" | "messenger"> | null;
+  cawangan?: (id: string) => Pick<InboxServerOptions, "inbox" | "send" | "onStaffReply" | "media" | "messenger" | "onDisekat"> | null;
 }
 
 /** A picture staff send: at most 5 MB, as base64 in JSON. */
 const MAX_GAMBAR_BODY = 7 * 1024 * 1024;
+const LUAR_24_JAM = "Lebih 24 jam sejak pesakit mesej: balasan staf tidak dihantar";
 /** The emoji WhatsApp takes as a reaction: one emoji, maybe with a skin tone or joiners. */
 const SATU_EMOJI = /^(?:\p{Extended_Pictographic}|\p{Emoji_Presentation}|\p{Regional_Indicator}|\p{Emoji_Modifier}|\u200d|\ufe0f|\u20e3|[#*0-9])+$/u;
 
@@ -369,7 +372,7 @@ export function createInboxServer(options: InboxServerOptions): Server {
     const pilih = url.searchParams.get("cawangan");
     const cabang = pilih && options.cawangan ? options.cawangan(pilih) : options;
     if (!cabang) return json(res, 404, { ralat: "Cawangan ini belum ada nombor WhatsApp." });
-    const { inbox, send, onStaffReply, media, messenger } = cabang;
+    const { inbox, send, onStaffReply, media, messenger, onDisekat } = cabang;
     const pelekat = options.pelekat;
     if (url.pathname === "/chats" && req.method === "GET") return json(res, 200, { chats: inbox.list() });
     const fail = (res2: ServerResponse, g: Gambar) => {
@@ -435,6 +438,7 @@ export function createInboxServer(options: InboxServerOptions): Server {
       return json(res, 200, { ok: true, stafAktif: inbox.staffActive(phone) });
     }
     if (!inbox.canReply(phone) && (action === "gambar" || action === "pelekat" || action === "reaksi")) {
+      onDisekat?.(phone, action === "gambar" ? "image" : action === "pelekat" ? "sticker" : "reaction", LUAR_24_JAM);
       return json(res, 409, { ralat: "Sudah lebih 24 jam sejak pesakit mesej. WhatsApp hanya benarkan balasan selepas pesakit mesej semula." });
     }
     if (action === "reaksi") {
@@ -482,6 +486,7 @@ export function createInboxServer(options: InboxServerOptions): Server {
     if (!teks) return json(res, 400, { ralat: "Tulis mesej dahulu." });
     if (teks.length > MAX_TEXT) return json(res, 400, { ralat: "Mesej terlalu panjang." });
     if (!inbox.canReply(phone)) {
+      onDisekat?.(phone, "text", LUAR_24_JAM);
       return json(res, 409, { ralat: "Sudah lebih 24 jam sejak pesakit mesej. WhatsApp hanya benarkan balasan selepas pesakit mesej semula." });
     }
     try {

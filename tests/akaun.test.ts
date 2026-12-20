@@ -99,6 +99,8 @@ test("roles: staff cannot train the bot or manage accounts; manager cannot manag
     assert.equal((await fetch(`${base}/api/stats`, { headers: { Cookie: staff } })).status, 200);
     assert.equal((await fetch(`${base}/api/kandungan/faq`, { headers: { Cookie: staff } })).status, 403);
     assert.equal((await fetch(`${base}/api/otak`, { headers: { Cookie: staff } })).status, 403);
+    assert.equal((await fetch(`${base}/api/log-mesej`, { headers: { Cookie: staff } })).status, 403);
+    assert.equal((await fetch(`${base}/log-mesej.html`, { headers: { Cookie: staff }, redirect: "manual" })).status, 302);
     assert.equal((await fetch(`${base}/api/pengguna`, { headers: { Cookie: staff } })).status, 403);
     assert.equal((await post(base, "/api/pengguna/jemput", { peranan: "staff" }, staff)).status, 403);
     const latih = await fetch(`${base}/latih.html`, { headers: { Cookie: staff }, redirect: "manual" });

@@ -47,6 +47,7 @@
     analisis: ["M4 20h16", "M6.5 16.5v-4", "M11 16.5V8", "M15.5 16.5v-6", "M20 4.5l-4.5 3.5-4-2.5L5 9.5"],
     lagi: ["M4 7h16", "M4 12h16", "M4 17h16"],
     aktiviti: ["M4 19.5h16", "M7 16v-3.5", "M11 16V8.5", "M15 16v-5", "M19 16V5.5", "M17.2 3.6 19 5.5l1.8-1.9"],
+    log: ["M4 7.5h12", "M13 4.5l3 3-3 3", "M20 16.5H8", "M11 13.5l-3 3 3 3"],
     cawangan: ["M4 20.5h16", "M6 20.5V8.5l6-4 6 4v12", "M10 20.5v-4.5h4v4.5", "M9.5 11h.01", "M14.5 11h.01"],
   };
   function icon(name, size = 20) {
@@ -83,6 +84,7 @@
     { id: "jadual", label: "Jadual doktor", href: "jadual.html", active: () => page === "jadual.html" },
     { id: "latih", label: "Latih bot", href: "latih.html", active: () => page === "latih.html", perlu: "bolehLatih" },
     { id: "analisis", label: "Analisis chat", href: "analisis.html", active: () => page === "analisis.html", perlu: "bolehLatih" },
+    { id: "log", label: "Log mesej", href: "log-mesej.html", active: () => page === "log-mesej.html", perlu: "bolehLatih" },
     { id: "cawangan", label: "Cawangan", href: "cawangan.html", active: () => page === "cawangan.html", perlu: "bolehAkaun" },
     { id: "pengguna", label: "Pengguna", href: "akaun.html#pengguna", active: () => page === "akaun.html" && location.hash !== "#profil", perlu: "bolehAkaun" },
     { id: "aktiviti", label: "Aktiviti latih bot", href: "aktiviti.html", active: () => page === "aktiviti.html", perlu: "pemilik" },

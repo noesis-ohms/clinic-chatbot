@@ -14,6 +14,7 @@ import { DEFAULT_OTAK_PATH, otakReader } from "./otak.ts";
 import { FALLBACK_REPLY } from "./prompt.ts";
 import { cawanganReader, laluan, UTAMA, type Cawangan } from "./cawangan.ts";
 import { graphMediaFetcher, MediaStore, PelekatStore } from "./media.ts";
+import { LogMesej, nilaiRalat, RalatWhatsApp, type RekodMesej, type ResitWhatsApp } from "./logmesej.ts";
 
 // WhatsApp channel, through Meta's WhatsApp Cloud API.
 // Meta sends each patient message to the webhook; the bot answers and replies through the Graph API.
@@ -110,16 +111,29 @@ export function parseWebhook(payload: unknown): IncomingWhatsApp[] {
   return messages;
 }
 
-/** Pulls delivery and read receipts (sent, delivered, read, failed) out of a webhook payload. */
-export function parseStatuses(payload: unknown): { id: string; status: string }[] {
-  const statuses: { id: string; status: string }[] = [];
+/** Pulls delivery and read receipts (sent, delivered, read, failed) out of a webhook payload, with Meta's error for a failure. */
+export function parseStatuses(payload: unknown): ResitWhatsApp[] {
+  const statuses: ResitWhatsApp[] = [];
   const entries = (payload as { entry?: unknown[] })?.entry;
   if (!Array.isArray(entries)) return statuses;
   for (const entry of entries) {
     for (const change of (entry as { changes?: unknown[] })?.changes ?? []) {
-      for (const raw of (change as { value?: { statuses?: unknown[] } })?.value?.statuses ?? []) {
-        const status = raw as { id?: unknown; status?: unknown };
-        if (typeof status.id === "string" && typeof status.status === "string") statuses.push({ id: status.id, status: status.status });
+      const value = (change as { value?: { statuses?: unknown[]; metadata?: { phone_number_id?: unknown } } })?.value;
+      const keNombor = typeof value?.metadata?.phone_number_id === "string" ? value.metadata.phone_number_id : undefined;
+      for (const raw of value?.statuses ?? []) {
+        const status = raw as {
+          id?: unknown; status?: unknown; recipient_id?: unknown; recipient_user_id?: unknown;
+          errors?: { code?: unknown; title?: unknown; message?: unknown; error_data?: { details?: unknown } }[];
+        };
+        if (typeof status.id !== "string" || typeof status.status !== "string") continue;
+        const penerima = [status.recipient_id, status.recipient_user_id].find((id): id is string => typeof id === "string" && ID_PESAKIT.test(id));
+        const ralat = Array.isArray(status.errors) ? status.errors[0] : undefined;
+        const tajuk = [ralat?.error_data?.details, ralat?.message, ralat?.title].find((t): t is string => typeof t === "string");
+        statuses.push({
+          id: status.id, status: status.status,
+          ...(penerima ? { penerima } : {}), ...(keNombor ? { keNombor } : {}),
+          ...(typeof ralat?.code === "number" ? { kod: ralat.code } : {}), ...(tajuk ? { tajuk: tajuk.slice(0, 300) } : {}),
+        });
       }
     }
   }
@@ -164,6 +178,8 @@ export interface WhatsAppBotOptions {
   book?: (from: string, messageId: string, tempahan: Tempahan) => Promise<BookingStatus>;
   /** Tells the clinic about a chat that needs staff (by e-mail). Failures are logged, never shown to the patient. */
   notifyStaff?: (kes: StaffCase) => Promise<void>;
+  /** Notes a patient's message the bot did not answer as it should (rate limit, AI error), for the message log. */
+  nota?: (waId: string, status: "gagal" | "disekat", sebab: string) => void;
   /** True while staff have taken a chat over: the bot then reads along but does not answer. */
   paused?: (from: string) => boolean;
   now?: () => number;
@@ -276,6 +292,7 @@ export class WhatsAppBot {
     }
     chat.recent = chat.recent.filter((time) => now - time < 60 * 60 * 1000);
     if (chat.recent.length >= HOURLY_LIMIT) {
+      this.options.nota?.(message.id, "disekat", `Had ${HOURLY_LIMIT} mesej sejam: bot tidak jawab`);
       if (!chat.limitNoticeSent) {
         chat.limitNoticeSent = true;
         await send(message.from, LIMIT_REPLY);
@@ -325,12 +342,16 @@ export class WhatsAppBot {
     } catch (error) {
       this.options.langkah?.(message.from, null);
       const reason = error instanceof Error ? error.message : String(error);
+      // Meta refused the reply itself (past the 24-hour window, blocked…): a sorry message would be refused too.
+      // The message log already shows the refused reply and why.
+      const ditolakMeta = error instanceof RalatWhatsApp;
+      if (!ditolakMeta) this.options.nota?.(message.id, "gagal", "Bot tak dapat jawab (ralat AI): mesej maaf dihantar");
       log({
         ...base, agentId: "", reply: "", kecemasan: false, maklumatTiada: false, perluStaf: false,
         refusal: false, fallbackUsed: false, latencyMs: this.now() - now,
         usage: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 }, error: reason,
       });
-      await send(message.from, FALLBACK_REPLY);
+      if (!ditolakMeta) await send(message.from, FALLBACK_REPLY);
     }
   }
 }
@@ -340,7 +361,9 @@ export interface WebhookOptions {
   appSecret: string;
   onMessage: (message: IncomingWhatsApp) => void;
   /** Delivery and read receipts for messages sent. */
-  onStatus?: (status: { id: string; status: string }) => void;
+  onStatus?: (status: ResitWhatsApp) => void;
+  /** A webhook call that was refused (bad signature, too large): for the message log. */
+  onDitolak?: (sebab: string) => void;
   /** Fatih's token: it signs its appointment updates (X-Fatih-Signature). Without it, updates are refused. */
   fatihToken?: string;
   onAppointment?: (update: AppointmentUpdate) => void;
@@ -363,7 +386,7 @@ export async function tellPatient(
 }
 
 /** The webhook Meta calls: GET to verify the URL once, POST for each event. Any path ending in /webhook. */
-export function createWebhookServer({ verifyToken, appSecret, onMessage, onStatus, fatihToken, onAppointment }: WebhookOptions): Server {
+export function createWebhookServer({ verifyToken, appSecret, onMessage, onStatus, onDitolak, fatihToken, onAppointment }: WebhookOptions): Server {
   return createServer(async (req, res) => {
     const url = new URL(req.url ?? "/", "http://localhost");
     if (url.pathname.endsWith("/fatih/appointment") && req.method === "POST") {
@@ -400,6 +423,7 @@ export function createWebhookServer({ verifyToken, appSecret, onMessage, onStatu
     if (!body || !validSignature(body, req.headers["x-hub-signature-256"] as string | undefined, appSecret)) {
       // Nothing from the body is logged: it is not known to be Meta's.
       console.error(body ? "Webhook refused: bad signature (check WHATSAPP_APP_SECRET)." : "Webhook refused: body too large.");
+      onDitolak?.(body ? "Webhook ditolak: tandatangan salah (semak WHATSAPP_APP_SECRET)" : "Webhook ditolak: terlalu besar");
       res.writeHead(401).end();
       return;
     }
@@ -446,7 +470,7 @@ export function graphTemplateSender(token: string, phoneNumberId: string, apiVer
     });
     if (!response.ok) {
       const detail = await response.text().catch(() => "");
-      throw new Error(`WhatsApp template send failed (${response.status}): ${detail.slice(0, 300)}`);
+      throw new RalatWhatsApp("WhatsApp template send failed", response.status, detail);
     }
   };
 }
@@ -463,7 +487,7 @@ export function graphSender(token: string, phoneNumberId: string, apiVersion: st
     });
     if (!response.ok) {
       const detail = await response.text().catch(() => "");
-      throw new Error(`WhatsApp send failed (${response.status}): ${detail.slice(0, 300)}`);
+      throw new RalatWhatsApp("WhatsApp send failed", response.status, detail);
     }
     const result = (await response.json().catch(() => null)) as { messages?: { id?: unknown }[] } | null;
     const id = result?.messages?.[0]?.id;
@@ -488,8 +512,10 @@ export function graphMessenger(token: string, phoneNumberId: string, apiVersion:
     form.append("type", fail.mime);
     form.append("file", new Blob([new Uint8Array(fail.data)], { type: fail.mime }), fail.mime === "image/webp" ? "pelekat.webp" : "gambar.jpg");
     const response = await fetchFn(`${base}/media`, { method: "POST", headers: auth, body: form, signal: AbortSignal.timeout(45_000) });
-    const result = (await response.json().catch(() => null)) as { id?: unknown } | null;
-    if (!response.ok || typeof result?.id !== "string") throw new Error(`WhatsApp media upload failed (${response.status})`);
+    const detail = await response.text().catch(() => "");
+    let result: { id?: unknown } | null = null;
+    try { result = JSON.parse(detail) as { id?: unknown }; } catch { result = null; }
+    if (!response.ok || typeof result?.id !== "string") throw new RalatWhatsApp("WhatsApp media upload failed", response.status, detail);
     return result.id;
   };
   const hantar = async (to: string, isi: Record<string, unknown>): Promise<string | undefined> => {
@@ -501,7 +527,7 @@ export function graphMessenger(token: string, phoneNumberId: string, apiVersion:
     });
     if (!response.ok) {
       const detail = await response.text().catch(() => "");
-      throw new Error(`WhatsApp send failed (${response.status}): ${detail.slice(0, 300)}`);
+      throw new RalatWhatsApp("WhatsApp send failed", response.status, detail);
     }
     const result = (await response.json().catch(() => null)) as { messages?: { id?: unknown }[] } | null;
     const id = result?.messages?.[0]?.id;
@@ -572,6 +598,21 @@ if (import.meta.main) {
   const fatihReady = Boolean(process.env.FATIH_URL && process.env.FATIH_TOKEN);
   const template = process.env.WHATSAPP_TEMPLATE_APPOINTMENT;
   const ambilMedia = graphMediaFetcher(token, apiVersion);
+  // Log mesej: every message in and out and what became of it, for the dashboard (src/logmesej.ts).
+  const jurnal = new LogMesej(`${values.data}/log-mesej.jsonl`);
+  /** A send that writes itself into the message log: sent (with WhatsApp's id), or failed or blocked and why. */
+  const dicatat = <A extends unknown[]>(cawangan: string, jenis: string, oleh: RekodMesej["oleh"], hantar: (to: string, ...a: A) => Promise<string | undefined>) =>
+    async (to: string, ...a: A): Promise<string | undefined> => {
+      const asas = { cawangan, arah: "keluar" as const, telefon: to, jenis, oleh };
+      try {
+        const waId = await hantar(to, ...a);
+        jurnal.catat({ ...asas, status: "dihantar", ...(waId ? { waId } : {}) });
+        return waId;
+      } catch (error) {
+        jurnal.catat({ ...asas, ...nilaiRalat(error) });
+        throw error;
+      }
+    };
   type Cabang = {
     cawangan: Cawangan; inbox: Inbox; bot: WhatsAppBot; media: MediaStore; messenger: Messenger;
     sendRaw: (to: string, text: string) => Promise<string | undefined>;
@@ -590,17 +631,23 @@ if (import.meta.main) {
     const inbox = ada?.inbox ?? new Inbox(tempat.inbox);
     // Patients' pictures, for staff on the dashboard: deleted after 7 days.
     const media = ada?.media ?? new MediaStore(`${tempat.data}/media`);
-    const sendRaw = graphSender(token, cawangan.waPhoneId, apiVersion);
+    const sendGraph = graphSender(token, cawangan.waPhoneId, apiVersion);
+    const sendBot = dicatat(id, "text", "bot", sendGraph);
+    // Staff's messages from the dashboard.
+    const sendRaw = dicatat(id, "text", "staf", sendGraph);
     const send = async (to: string, text: string, jejak?: Jejak): Promise<void> => {
       try {
-        inbox.outgoing(to, text, "bot", await sendRaw(to, text), false, undefined, jejak);
+        inbox.outgoing(to, text, "bot", await sendBot(to, text), false, undefined, jejak);
       } catch (error) {
         inbox.outgoing(to, text, "bot", undefined, true, undefined, jejak);
         throw error;
       }
     };
-    const templateRaw = template
+    const templateGraph = template
       ? graphTemplateSender(token, cawangan.waPhoneId, apiVersion, template, process.env.WHATSAPP_TEMPLATE_LANGUAGE || "ms")
+      : undefined;
+    const templateRaw = templateGraph
+      ? dicatat(id, "template", "templat", async (to: string, params: string[]) => { await templateGraph(to, params); return undefined; })
       : undefined;
     const sendTemplate = templateRaw
       ? async (to: string, params: string[]) => {
@@ -627,11 +674,17 @@ if (import.meta.main) {
       book: book ? (from, id, t) => (adaNombor(from) ? book(from, id, t) : Promise.resolve<BookingStatus>("no_phone")) : undefined,
       send,
       log: (record) => appendRecord(tempat.log, record),
+      nota: (waId, status, sebab) => jurnal.kemas(waId, status, sebab),
       paused: (from) => inbox.staffActive(from),
       notifyStaff: mailStaff(cawangan),
       pseudonym: (from) => createHmac("sha256", appSecret).update(from).digest("hex").slice(0, 12),
     });
-    const messenger = graphMessenger(token, cawangan.waPhoneId, apiVersion);
+    const graph = graphMessenger(token, cawangan.waPhoneId, apiVersion);
+    const messenger: Messenger = {
+      gambar: dicatat(id, "image", "staf", graph.gambar),
+      pelekat: dicatat(id, "sticker", "staf", graph.pelekat),
+      reaksi: dicatat(id, "reaction", "staf", graph.reaksi),
+    };
     const baru: Cabang = { cawangan, inbox, bot, media, messenger, sendRaw, send, sendTemplate };
     cabang.set(id, baru);
     return baru;
@@ -655,8 +708,20 @@ if (import.meta.main) {
     tellPatient(update, pilih.send, pilih.sendTemplate).catch((error) =>
       console.error(`Appointment ${update.appointmentId} update not sent: ${error instanceof Error ? error.message : error}`));
   };
+  // Meta sometimes sends a message twice: it goes into the log once.
+  const dilihat = new Set<string>();
   const onMessage = (message: IncomingWhatsApp) => {
     const c = cabangUntuk(message.keNombor);
+    const ulang = dilihat.has(message.id);
+    if (!ulang) {
+      dilihat.add(message.id);
+      if (dilihat.size > 5000) dilihat.delete(dilihat.values().next().value!);
+      jurnal.catat({
+        cawangan: c?.cawangan.id ?? UTAMA, arah: "masuk", telefon: message.from, ...(message.name ? { nama: message.name } : {}),
+        jenis: message.type, oleh: "pesakit", waId: message.id,
+        ...(c ? { status: "diterima" } : { status: "disekat", sebab: `Nombor klinik ini (ID ${message.keNombor}) belum ada cawangan` }),
+      });
+    }
     if (!c) {
       console.error("A message came to a WhatsApp number no branch has: add its phone number ID on the dashboard's Cawangan page.");
       return;
@@ -671,6 +736,7 @@ if (import.meta.main) {
         .then((g) => c.media.simpan(g))
         .catch((error: unknown) => {
           console.error(`WhatsApp sticker not fetched: ${error instanceof Error ? error.message : error}`);
+          jurnal.kemas(message.id, "gagal", "Pelekat tak dapat dimuat turun dari Meta");
           return undefined;
         })
         .then((simpanId) => c.inbox.incoming({ ...message, ...(simpanId ? { gambar: { simpanId } } : {}) }));
@@ -686,6 +752,7 @@ if (import.meta.main) {
       .then((g) => ({ ...message, gambar: { mime: g.mime, data: g.data.toString("base64"), simpanId: c.media.simpan(g) } }))
       .catch((error: unknown) => {
         console.error(`WhatsApp picture not fetched: ${error instanceof Error ? error.message : error}`);
+        jurnal.kemas(message.id, "gagal", "Gambar tak dapat dimuat turun dari Meta");
         return message;
       })
       .then((m) => {
@@ -694,12 +761,25 @@ if (import.meta.main) {
       });
   };
   // Pictures are kept 7 days: cleared hourly.
-  const buangGambar = () => { for (const c of cabang.values()) c.media.buangLama(); };
+  // The message log keeps 30 days.
+  const buangGambar = () => { for (const c of cabang.values()) c.media.buangLama(); jurnal.pangkas(); };
   setTimeout(buangGambar, 10_000).unref();
   setInterval(buangGambar, 60 * 60 * 1000).unref();
   createWebhookServer({
     verifyToken, appSecret, onMessage, fatihToken: process.env.FATIH_TOKEN, onAppointment,
-    onStatus: ({ id, status }) => { for (const c of cabang.values()) c.inbox.receipt(id, status); },
+    onStatus: (resit) => {
+      for (const c of cabang.values()) c.inbox.receipt(resit.id, resit.status);
+      jurnal.resit(resit);
+    },
+    // A refused webhook call goes into the log at most once a minute: the address is public.
+    onDitolak: (() => {
+      let terakhir = 0;
+      return (sebab: string) => {
+        if (Date.now() - terakhir < 60_000) return;
+        terakhir = Date.now();
+        jurnal.catat({ cawangan: UTAMA, arah: "masuk", telefon: "", jenis: "webhook", status: "disekat", sebab });
+      };
+    })(),
   }).listen(port, host, () => console.log(`WhatsApp webhook: http://${host}:${port}/webhook`));
 
   // The dashboard's way in: a separate port that Traefik does not route, locked with INBOX_TOKEN.
@@ -709,6 +789,8 @@ if (import.meta.main) {
     const untukInbox = (c: Cabang) => ({
       inbox: c.inbox, media: c.media, send: c.sendRaw, messenger: c.messenger,
       onStaffReply: (phone: string, text: string) => c.bot.noteStaffReply(phone, text),
+      onDisekat: (phone: string, jenis: string, sebab: string) =>
+        jurnal.catat({ cawangan: c.cawangan.id, arah: "keluar", telefon: phone, jenis, oleh: "staf", status: "disekat", sebab }),
     });
     // The clinic's own stickers, the same for every branch.
     const pelekat = new PelekatStore(`${values.data}/pelekat`);

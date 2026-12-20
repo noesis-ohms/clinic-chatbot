@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html lang="ms">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <link rel="icon" type="image/png" href="favicon.png">
+  <title>Log mesej · chatyclinic</title>
+  <link rel="stylesheet" href="rangka.css">
+  <link rel="stylesheet" href="akaun.css">
+  <link rel="stylesheet" href="log-mesej.css">
+  <script src="sesi.js" defer></script>
+  <script src="log-mesej.js" defer></script>
+</head>
+<body>
+  <div class="shell">
+    <nav class="menu" id="menu"></nav>
+    <main class="lm">
+      <header class="lm-alat">
+        <div class="lm-tajuk">
+          <h1>Log mesej</h1>
+          <p class="muted">Setiap mesej WhatsApp masuk dan keluar, dan apa jadi padanya.</p>
+        </div>
+        <label>Tempoh
+          <select id="hari">
+            <option value="1">Hari ini (24 jam)</option>
+            <option value="7" selected>7 hari</option>
+            <option value="30">30 hari</option>
+          </select>
+        </label>
+        <button type="button" class="btn" id="segar">Muat semula</button>
+      </header>
+      <p class="msg" id="msg" role="status" hidden></p>
+
+      <p class="aliran" id="aliran" aria-live="polite"></p>
+
+      <section class="tiles" aria-label="Ringkasan">
+        <button type="button" class="tile" data-tapis="masuk"><span>Diterima</span><b id="t-masuk">–</b><small>mesej pesakit masuk</small></button>
+        <button type="button" class="tile" data-tapis="keluar"><span>Dihantar</span><b id="t-keluar">–</b><small id="t-keluar-info">mesej keluar</small></button>
+        <button type="button" class="tile" data-tapis="dibaca"><span>Sampai / dibaca</span><b id="t-sampai">–</b><small id="t-sampai-info"></small></button>
+        <button type="button" class="tile gagal" data-tapis="gagal"><span>Gagal</span><b id="t-gagal">–</b><small>ralat semasa hantar / terima</small></button>
+        <button type="button" class="tile disekat" data-tapis="disekat"><span>Disekat</span><b id="t-disekat">–</b><small>ditahan WhatsApp atau sistem</small></button>
+      </section>
+
+      <section class="kad" id="sebab-kad" aria-labelledby="sebab-tajuk" hidden>
+        <div class="kad-head">
+          <h2 id="sebab-tajuk">Kenapa gagal atau disekat</h2>
+        </div>
+        <ul class="sebab" id="sebab"></ul>
+      </section>
+
+      <section class="kad" aria-labelledby="log-tajuk">
+        <div class="kad-head">
+          <h2 id="log-tajuk">Semua mesej</h2>
+          <span class="muted small" id="log-info"></span>
+        </div>
+        <div class="lm-tapis">
+          <div class="cip" role="group" aria-label="Tapis status" id="cip">
+            <button type="button" data-tapis="" aria-pressed="true">Semua</button>
+            <button type="button" data-tapis="masuk" aria-pressed="false">Masuk</button>
+            <button type="button" data-tapis="keluar" aria-pressed="false">Keluar</button>
+            <button type="button" data-tapis="gagal" aria-pressed="false">Gagal</button>
+            <button type="button" data-tapis="disekat" aria-pressed="false">Disekat</button>
+          </div>
+          <input type="search" id="cari" placeholder="Cari nombor atau nama" aria-label="Cari nombor atau nama" autocomplete="off">
+        </div>
+        <div class="jadual-wrap">
+          <table class="lm-jadual">
+            <thead>
+              <tr>
+                <th scope="col">Masa</th>
+                <th scope="col">Arah</th>
+                <th scope="col">Pesakit</th>
+                <th scope="col">Jenis</th>
+                <th scope="col">Oleh</th>
+                <th scope="col">Status</th>
+                <th scope="col">Sebab</th>
+              </tr>
+            </thead>
+            <tbody id="isi"></tbody>
+          </table>
+        </div>
+        <p class="kosong-teks" id="kosong" hidden>Tiada mesej dalam tempoh ini.</p>
+        <button type="button" class="btn" id="lagi" hidden>Tunjuk lagi</button>
+      </section>
+    </main>
+  </div>
+</body>
+</html>

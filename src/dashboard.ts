@@ -19,6 +19,7 @@ import { jenisSebenar } from "./media.ts";
 import { formatPrice } from "./import-harga.ts";
 import { bulanAda, CAJ_LALAI, laporanBulan, SERVER_LALAI } from "./laporan.ts";
 import { bacaAktiviti, bezaBaris, catatAktiviti, ringkasAktiviti, type JenisAktiviti } from "./aktiviti.ts";
+import { bacaLogMesej, ringkasLogMesej } from "./logmesej.ts";
 import { ambilKadar, KADAR_SETIAP_MS, loadKadar, saveKadar } from "./kadar.ts";
 import { bacaExcelRoster, gabung, loadRoster, saveRoster, segerakKlinikOS, tarikhMalaysia, type KlinikOSOptions } from "./roster.ts";
 import { computeStats, RANGES, type RangeKey } from "./stats.ts";
@@ -55,6 +56,9 @@ const STATIC_FILES: Record<string, { file: string; type: string }> = {
   "/laporan.css": { file: "laporan.css", type: "text/css; charset=utf-8" },
   "/laporan.js": { file: "laporan.js", type: "text/javascript; charset=utf-8" },
   "/aktiviti.html": { file: "aktiviti.html", type: "text/html; charset=utf-8" },
+  "/log-mesej.html": { file: "log-mesej.html", type: "text/html; charset=utf-8" },
+  "/log-mesej.css": { file: "log-mesej.css", type: "text/css; charset=utf-8" },
+  "/log-mesej.js": { file: "log-mesej.js", type: "text/javascript; charset=utf-8" },
   "/aktiviti.css": { file: "aktiviti.css", type: "text/css; charset=utf-8" },
   "/aktiviti.js": { file: "aktiviti.js", type: "text/javascript; charset=utf-8" },
   "/cawangan.html": { file: "cawangan.html", type: "text/html; charset=utf-8" },
@@ -216,6 +220,8 @@ export function createDashboardServer({
   const drafHarga = new Map<string, { cawangan: string; jenis: JenisHarga; hasil: HasilHarga; tamat: number; nama: string }>();
   // Who trained the bot and what they put in, for the owner's page (aktiviti.html).
   const aktivitiPath = `${dataDir}/aktiviti-latih.jsonl`;
+  // Every WhatsApp message in and out, written by the WhatsApp service into the shared data folder (log-mesej.html).
+  const logMesejPath = `${dataDir}/log-mesej.jsonl`;
   let menganalisa = false;
   // Branches (src/cawangan.ts): each request names one with ?cawangan=<id>; without it, the main branch.
   const cawanganPath = `${dataDir}/cawangan.json`;
@@ -369,11 +375,11 @@ export function createDashboardServer({
       if (session.renew) res.setHeader("Set-Cookie", sessionCookie(makeSession(key, user), secure));
     }
     const needs = (perkara: "latih" | "akaun") => !boleh(user.peranan, perkara);
-    if (["/api/otak", "/api/kandungan", "/api/harga", "/api/latih", "/api/analisis", "/api/eksport"].some((p) => url.pathname.startsWith(p)) && needs("latih")) {
+    if (["/api/otak", "/api/kandungan", "/api/harga", "/api/latih", "/api/analisis", "/api/eksport", "/api/log-mesej"].some((p) => url.pathname.startsWith(p)) && needs("latih")) {
       return sendJson(res, 403, { ralat: "Peranan anda tidak dibenarkan mengubah bot." });
     }
     if (url.pathname.startsWith("/api/pengguna") && needs("akaun")) return sendJson(res, 403, { ralat: "Hanya master admin boleh urus akaun." });
-    if ((url.pathname === "/latih.html" || url.pathname === "/analisis.html") && needs("latih")) {
+    if ((url.pathname === "/latih.html" || url.pathname === "/analisis.html" || url.pathname === "/log-mesej.html") && needs("latih")) {
       res.writeHead(302, { ...SECURITY_HEADERS, Location: "./" }).end();
       return;
     }
@@ -756,6 +762,15 @@ export function createDashboardServer({
       return;
     }
     if (url.pathname === "/api/kadar" && req.method === "GET") return sendJson(res, 200, kadar);
+
+    // ---------- Log mesej: every WhatsApp message in and out, and what became of it ----------
+    if (url.pathname === "/api/log-mesej" && req.method === "GET") {
+      const hari = Number(url.searchParams.get("hari") ?? 7);
+      const bil = [1, 7, 30].includes(hari) ? hari : 7;
+      const r = ringkasLogMesej(bacaLogMesej(logMesejPath), bil, cab.cawangan.id);
+      const HAD = 3000;
+      return sendJson(res, 200, { ...r, senarai: r.senarai.slice(0, HAD), terpotong: r.senarai.length > HAD, bilHari: bil });
+    }
 
     // ---------- Who trained the bot: the software owner only ----------
     if ((url.pathname === "/aktiviti.html" || url.pathname === "/api/aktiviti") && !pemilik) {
