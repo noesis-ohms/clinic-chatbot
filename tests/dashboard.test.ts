@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { loadAgentTeam } from "../src/agents.ts";
-import { createDashboardServer } from "../src/dashboard.ts";
+import { buangKosJejak, createDashboardServer } from "../src/dashboard.ts";
 import { appendRecord } from "../src/log.ts";
 
 const team = loadAgentTeam("agents");
@@ -42,4 +42,12 @@ test("the dashboard serves its page and the stats from the log", async () => {
   } finally {
     await close();
   }
+});
+
+test("buangKosJejak takes the reply cost out of the chat list, a chat and a reply's answer", () => {
+  const senarai = [{ phone: "60123", akhir: { teks: "Hai", jejak: { langkah: [], kosUsd: 0.01 } } }];
+  const chat = { phone: "60123", mesej: [{ teks: "Hai", jejak: { kosUsd: 0.02, langkah: [{ kosUsd: 0.001 }] } }] };
+  const jawapan = { ok: true, mesej: { teks: "Hai", jejak: { kosUsd: 0.03 } } };
+  for (const data of [senarai, chat, jawapan]) assert.ok(!JSON.stringify(buangKosJejak(data)).includes("kosUsd"));
+  assert.deepEqual(buangKosJejak(chat), { phone: "60123", mesej: [{ teks: "Hai", jejak: { langkah: [{}] } }] });
 });

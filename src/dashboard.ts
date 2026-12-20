@@ -146,18 +146,11 @@ async function forwardInbox(res: ServerResponse, inbox: DashboardOptions["inbox"
   }
 }
 
-/** A chat as staff other than the owner see it: each reply's trace without its cost. */
-function buangKosJejak(data: unknown): unknown {
-  const chat = data as { mesej?: Array<{ jejak?: Record<string, unknown> }> };
-  if (!Array.isArray(chat?.mesej)) return data;
-  return {
-    ...chat,
-    mesej: chat.mesej.map((m) => {
-      if (!m.jejak) return m;
-      const { kosUsd: _kos, ...jejak } = m.jejak;
-      return { ...m, jejak };
-    }),
-  };
+/** Inbox data as staff other than the owner see it: every reply's cost taken out, wherever it sits. */
+export function buangKosJejak(data: unknown): unknown {
+  if (Array.isArray(data)) return data.map(buangKosJejak);
+  if (!data || typeof data !== "object") return data;
+  return Object.fromEntries(Object.entries(data).filter(([k]) => k !== "kosUsd").map(([k, v]) => [k, buangKosJejak(v)]));
 }
 
 /** A picture or sticker from the inbox, passed on as it is. Only signed-in staff reach this. */
@@ -565,7 +558,7 @@ export function createDashboardServer({
       }
     };
 
-    if (url.pathname === "/api/inbox" && req.method === "GET") return forwardInbox(res, inbox, "/chats", cab.cawangan.id);
+    if (url.pathname === "/api/inbox" && req.method === "GET") return forwardInbox(res, inbox, "/chats", cab.cawangan.id, undefined, tanpaKos);
     const mediaMatch = /^\/api\/inbox\/media\/([0-9a-f-]{36})$/.exec(url.pathname);
     if (mediaMatch && req.method === "GET") return forwardMedia(res, inbox, `/media/${mediaMatch[1]}`, cab.cawangan.id);
     // The clinic's stickers: listed, shown, added (from a file or a patient's sticker) and removed.
@@ -586,7 +579,7 @@ export function createDashboardServer({
       const body = await readJson(req, besar ? MAX_GAMBAR_BODY : undefined);
       if (!body) return sendJson(res, 400, { ralat: besar ? "Gambar terlalu besar (had 5 MB)." : "Data tidak sah." });
       // The inbox shows which staff member wrote each reply. A picture goes to Meta first, so it may take longer.
-      return forwardInbox(res, inbox, `/chats/${inboxMatch[1]}/${inboxMatch[2]}`, cab.cawangan.id, { ...body, oleh: user.nama }, undefined,
+      return forwardInbox(res, inbox, `/chats/${inboxMatch[1]}/${inboxMatch[2]}`, cab.cawangan.id, { ...body, oleh: user.nama }, tanpaKos,
         besar || inboxMatch[2] === "pelekat" ? 60_000 : 20_000);
     }
     const kandungan = /^\/api\/kandungan\/(faq|gaya)(?:\/(pulih|guna))?$/.exec(url.pathname);
