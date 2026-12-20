@@ -374,6 +374,8 @@ export function createWebhookServer({ verifyToken, appSecret, onMessage, onStatu
     }
     const body = await readBody(req);
     if (!body || !validSignature(body, req.headers["x-hub-signature-256"] as string | undefined, appSecret)) {
+      // Nothing from the body is logged: it is not known to be Meta's.
+      console.error(body ? "Webhook refused: bad signature (check WHATSAPP_APP_SECRET)." : "Webhook refused: body too large.");
       res.writeHead(401).end();
       return;
     }
