@@ -5,7 +5,7 @@ import type { AddressInfo } from "node:net";
 import type { BotReply, ChatTurn } from "../src/bot.ts";
 import type { ChatRecord } from "../src/log.ts";
 import type { AppointmentUpdate } from "../src/fatih.ts";
-import { createWebhookServer, parseWebhook, tellPatient, validSignature, WhatsAppBot, type IncomingWhatsApp } from "../src/whatsapp.ts";
+import { createWebhookServer, graphSender, parseWebhook, tellPatient, validSignature, WhatsAppBot, type IncomingWhatsApp } from "../src/whatsapp.ts";
 
 const reply = (text: string): BotReply => ({
   reply: text, agentId: "kak-liza", kecemasan: false, maklumatTiada: false, perluStaf: false, refusal: false,
@@ -221,4 +221,35 @@ test("the reply goes out with how it was made; the live step is cleared; the tra
   assert.deepEqual(steps, [["60123456789", { tahap: "penyambut" }], ["60123456789", null]]);
   assert.deepEqual(sentJejak, [jejak]);
   assert.equal("jejak" in logged[0]!, false);
+});
+
+test("someone on a WhatsApp username: their message comes in under Meta's user id, and the reply goes to 'recipient'", async () => {
+  const payload = { entry: [{ changes: [{ value: {
+    metadata: { phone_number_id: "111" },
+    contacts: [{ user_id: "MY.Ab12cd", profile: { name: "Ani" } }],
+    messages: [{ id: "u1", from_user_id: "MY.Ab12cd", type: "text", text: { body: "Salam" } }],
+  } }] }] };
+  assert.deepEqual(parseWebhook(payload), [{ id: "u1", from: "MY.Ab12cd", type: "text", text: "Salam", name: "Ani", keNombor: "111" }]);
+  // The phone number wins when Meta gives both, so the chat the clinic already has goes on.
+  const both = { entry: [{ changes: [{ value: { messages: [{ id: "u2", from: "60123456789", from_user_id: "MY.Ab12cd", type: "text", text: { body: "Hi" } }] } }] }] };
+  assert.equal(parseWebhook(both)[0]!.from, "60123456789");
+  // Anything else in "from" is not a patient.
+  assert.deepEqual(parseWebhook({ entry: [{ changes: [{ value: { messages: [{ id: "u3", from: "../x", type: "text" }] } }] }] }), []);
+
+  const bodies: Record<string, unknown>[] = [];
+  const fetchFn = async (_url: string | URL | Request, init?: RequestInit) => {
+    bodies.push(JSON.parse(String(init?.body)));
+    return new Response(JSON.stringify({ messages: [{ id: "w" }] }));
+  };
+  const real = globalThis.fetch;
+  globalThis.fetch = fetchFn as typeof fetch;
+  try {
+    await graphSender("tok", "111", "v23.0")("MY.Ab12cd", "Waalaikumussalam");
+    await graphSender("tok", "111", "v23.0")("60123456789", "Hai");
+  } finally {
+    globalThis.fetch = real;
+  }
+  assert.equal(bodies[0]!.recipient, "MY.Ab12cd");
+  assert.equal("to" in bodies[0]!, false);
+  assert.equal(bodies[1]!.to, "60123456789");
 });

@@ -342,7 +342,7 @@ export function createInboxServer(options: InboxServerOptions): Server {
       res.end(gambar.data);
       return;
     }
-    const match = /^\/chats\/(\d{6,20})(?:\/(hantar|ambil|baca|tanda))?$/.exec(url.pathname);
+    const match = /^\/chats\/(\d{6,20}|[A-Za-z]{2}\.[A-Za-z0-9_-]{1,128})(?:\/(hantar|ambil|baca|tanda))?$/.exec(url.pathname);
     if (!match) return json(res, 404, { ralat: "Tiada." });
     const [, phone, action] = match as unknown as [string, string, string | undefined];
     const chat = inbox.get(phone);

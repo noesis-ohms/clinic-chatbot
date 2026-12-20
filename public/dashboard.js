@@ -342,6 +342,7 @@ function flagLabel(row) {
 }
 
 function formatPhone(phone) {
+  if (!/^\d+$/.test(phone)) return "Pengguna username";
   return phone.startsWith("60") ? `+60 ${phone.slice(2, 4)}-${phone.slice(4, 7)} ${phone.slice(7)}` : `+${phone}`;
 }
 

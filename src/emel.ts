@@ -29,6 +29,8 @@ const timeFormat = new Intl.DateTimeFormat("ms-MY", {
 });
 
 export function formatPhone(phone: string): string {
+  // A WhatsApp username's id (no number): staff answer in Peti masuk.
+  if (!/^\d+$/.test(phone)) return "Pengguna username WhatsApp (tiada nombor)";
   return phone.startsWith("60") ? `+60 ${phone.slice(2, 4)}-${phone.slice(4, 7)} ${phone.slice(7)}` : `+${phone}`;
 }
 

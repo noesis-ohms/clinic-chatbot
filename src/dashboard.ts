@@ -545,7 +545,7 @@ export function createDashboardServer({
     if (url.pathname === "/api/inbox" && req.method === "GET") return forwardInbox(res, inbox, "/chats", cab.cawangan.id);
     const mediaMatch = /^\/api\/inbox\/media\/([0-9a-f-]{36})$/.exec(url.pathname);
     if (mediaMatch && req.method === "GET") return forwardMedia(res, inbox, mediaMatch[1]!, cab.cawangan.id);
-    const inboxMatch = /^\/api\/inbox\/(\d{6,20})(?:\/(hantar|ambil|baca|tanda))?$/.exec(url.pathname);
+    const inboxMatch = /^\/api\/inbox\/(\d{6,20}|[A-Za-z]{2}\.[A-Za-z0-9_-]{1,128})(?:\/(hantar|ambil|baca|tanda))?$/.exec(url.pathname);
     if (inboxMatch && !inboxMatch[2] && req.method === "GET") return forwardInbox(res, inbox, `/chats/${inboxMatch[1]}`, cab.cawangan.id, undefined, tanpaKos);
     if (inboxMatch?.[2] && req.method === "POST") {
       if (!fromDashboard(req)) return sendJson(res, 403, { ralat: "Ditolak." });

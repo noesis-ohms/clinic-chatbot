@@ -55,6 +55,11 @@ export interface IncomingWhatsApp {
   gambar?: GambarInput & { simpanId?: string };
 }
 
+/** Who a patient is: their phone number, or, when they use a WhatsApp username and hide it, Meta's
+ *  business-scoped user id (BSUID: a country code, a dot and letters or digits, e.g. "MY.ab12"). */
+export const ID_PESAKIT = /^(?:\d{1,20}|[A-Za-z]{2}\.[A-Za-z0-9_-]{1,128})$/;
+export const adaNombor = (id: string): boolean => /^\d{1,20}$/.test(id);
+
 /** Pulls the patients' messages out of a webhook payload. Status updates and other events are ignored. */
 export function parseWebhook(payload: unknown): IncomingWhatsApp[] {
   const messages: IncomingWhatsApp[] = [];
@@ -66,20 +71,27 @@ export function parseWebhook(payload: unknown): IncomingWhatsApp[] {
       const keNombor = typeof value?.metadata?.phone_number_id === "string" ? value.metadata.phone_number_id : undefined;
       const names = new Map<string, string>();
       for (const contact of value?.contacts ?? []) {
-        const c = contact as { wa_id?: unknown; profile?: { name?: unknown } };
-        if (typeof c.wa_id === "string" && typeof c.profile?.name === "string") names.set(c.wa_id, c.profile.name);
+        const c = contact as { wa_id?: unknown; user_id?: unknown; profile?: { name?: unknown } };
+        if (typeof c.profile?.name !== "string") continue;
+        for (const id of [c.wa_id, c.user_id]) if (typeof id === "string") names.set(id, c.profile.name);
       }
       for (const raw of value?.messages ?? []) {
-        const message = raw as { id?: unknown; from?: unknown; type?: unknown; text?: { body?: unknown }; image?: { id?: unknown; mime_type?: unknown; caption?: unknown } };
-        if (typeof message.id !== "string" || typeof message.from !== "string" || typeof message.type !== "string") continue;
+        const message = raw as { id?: unknown; from?: unknown; from_user_id?: unknown; type?: unknown; text?: { body?: unknown }; image?: { id?: unknown; mime_type?: unknown; caption?: unknown } };
+        // The phone number when Meta gives it (it keeps the chat the clinic already has), else the username's id.
+        const from = [message.from, message.from_user_id].find((id): id is string => typeof id === "string" && ID_PESAKIT.test(id));
+        if (typeof message.id !== "string" || typeof message.type !== "string") continue;
+        if (!from) {
+          console.error("WhatsApp message skipped: no phone number or username id in a form the bot knows.");
+          continue;
+        }
         const image = message.type === "image" && typeof message.image?.id === "string" ? message.image : undefined;
         messages.push({
           id: message.id,
-          from: message.from,
+          from,
           type: message.type,
           text: typeof message.text?.body === "string" ? message.text.body : typeof image?.caption === "string" ? image.caption : undefined,
           ...(image ? { media: { id: image.id as string, mime: typeof image.mime_type === "string" ? image.mime_type : "" } } : {}),
-          ...(names.has(message.from) ? { name: names.get(message.from) } : {}),
+          ...(names.has(from) ? { name: names.get(from) } : {}),
           ...(keNombor ? { keNombor } : {}),
         });
       }
@@ -279,7 +291,7 @@ export class WhatsAppBot {
       if (tempahan && this.options.book) {
         status = validBookingDate(tempahan.tarikh, new Date(now)) ? await this.options.book(message.from, message.id, tempahan) : "invalid";
         result.reply = bookingReply(status, tempahan);
-        if (status === "error") {
+        if (status === "error" || status === "no_phone") {
           result.perluStaf = true;
           result.sebabStaf = "temujanji";
         }
@@ -403,6 +415,11 @@ async function readBody(req: IncomingMessage): Promise<Buffer | null> {
   return Buffer.concat(chunks);
 }
 
+/** Where a message goes: "to" for a phone number, "recipient" for a username's id. */
+function penerima(id: string): { to: string } | { recipient: string } {
+  return adaNombor(id) ? { to: id } : { recipient: id };
+}
+
 /** Sends an approved message template (for messages outside WhatsApp's 24-hour window). */
 export function graphTemplateSender(token: string, phoneNumberId: string, apiVersion: string, name: string, language: string) {
   return async (to: string, params: string[]): Promise<void> => {
@@ -410,7 +427,7 @@ export function graphTemplateSender(token: string, phoneNumberId: string, apiVer
       method: "POST",
       headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
       body: JSON.stringify({
-        messaging_product: "whatsapp", to, type: "template",
+        messaging_product: "whatsapp", ...penerima(to), type: "template",
         template: { name, language: { code: language }, components: [{ type: "body", parameters: params.map((text) => ({ type: "text", text })) }] },
       }),
       signal: AbortSignal.timeout(15_000),
@@ -429,7 +446,7 @@ export function graphSender(token: string, phoneNumberId: string, apiVersion: st
     const response = await fetch(`https://graph.facebook.com/${apiVersion}/${phoneNumberId}/messages`, {
       method: "POST",
       headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
-      body: JSON.stringify({ messaging_product: "whatsapp", to, type: "text", text: { body: text, preview_url: false } }),
+      body: JSON.stringify({ messaging_product: "whatsapp", ...penerima(to), type: "text", text: { body: text, preview_url: false } }),
       signal: AbortSignal.timeout(15_000),
     });
     if (!response.ok) {
@@ -551,7 +568,8 @@ if (import.meta.main) {
         client, team, faq: readFaq(), gaya: readGaya(), question, history, model, booking: book ? bookingContext() : undefined, otak: readOtak(),
         jadual: notaRoster(readRoster(), new Date(), 14, cawangan.nama),
       }),
-      book,
+      // Fatih books under a phone number: someone on a username is booked by staff in the chat.
+      book: book ? (from, id, t) => (adaNombor(from) ? book(from, id, t) : Promise.resolve<BookingStatus>("no_phone")) : undefined,
       send,
       log: (record) => appendRecord(tempat.log, record),
       paused: (from) => inbox.staffActive(from),

@@ -5,7 +5,8 @@ import type { BookingContext, Tempahan } from "./bot.ts";
 // and the doctor in charge. Staff confirm the day and time in Fatih.
 
 /** What Fatih did with a request. "error": Fatih could not be reached or refused it. */
-export type BookingStatus = "requested" | "already_waiting" | "staff_followup" | "duplicate" | "invalid" | "error";
+/** no_phone: the patient uses a WhatsApp username, so the clinic has no number to book under; staff follow up in the chat. */
+export type BookingStatus = "requested" | "already_waiting" | "staff_followup" | "duplicate" | "invalid" | "error" | "no_phone";
 
 const TIME_ZONE = "Asia/Kuala_Lumpur";
 
@@ -84,6 +85,8 @@ export function bookingReply(status: BookingStatus, t: Tempahan): string {
       return `Okay, permintaan untuk ${when} dah dihantar. Staf akan sahkan slot dan maklumkan anda.`;
     case "staff_followup":
       return `Okay, permintaan untuk ${when} dah dihantar. Staf akan call nombor ini untuk sahkan.`;
+    case "no_phone":
+      return `Okay, permintaan untuk ${when} dah diterima. Staf akan sahkan slot dengan anda di WhatsApp ini.`;
     case "already_waiting":
       return `Hmm, anda dah ada satu permintaan yang menunggu pengesahan. Nak tukar tarikh? ${CLINIC_CONTACT}.`;
     case "invalid":

@@ -34,6 +34,8 @@ function displayName(chat) {
 }
 
 function formatPhone(phone) {
+  // Someone on a WhatsApp username who hides their number: Meta gives only an id.
+  if (!/^\d+$/.test(phone)) return "Pengguna username WhatsApp";
   return phone.startsWith("60") ? `+60 ${phone.slice(2, 4)}-${phone.slice(4, 7)} ${phone.slice(7)}` : `+${phone}`;
 }
 
@@ -541,7 +543,7 @@ fetch("api/kadar").then((r) => r.json()).then((k) => { if (k.myr > 1) state.myr 
 fetch("api/ejen").then((r) => r.json()).then((d) => { state.ejen = d.ejen ?? []; }).catch(() => {});
 loadList().then(() => {
   const phone = location.hash.slice(1);
-  if (/^\d{6,20}$/.test(phone)) openChat(phone);
+  if (/^(\d{6,20}|[A-Za-z]{2}\.[A-Za-z0-9_-]{1,128})$/.test(phone)) openChat(phone);
 });
 setInterval(loadList, LIST_MS);
 setInterval(loadChat, CHAT_MS);
