@@ -40,6 +40,8 @@ const STATIC_FILES: Record<string, { file: string; type: string }> = {
   "/sesi.js": { file: "sesi.js", type: "text/javascript; charset=utf-8" },
   "/rangka.css": { file: "rangka.css", type: "text/css; charset=utf-8" },
   "/jemput.html": { file: "jemput.html", type: "text/html; charset=utf-8" },
+  "/privasi.html": { file: "privasi.html", type: "text/html; charset=utf-8" },
+  "/privasi.css": { file: "privasi.css", type: "text/css; charset=utf-8" },
   "/jemput.js": { file: "jemput.js", type: "text/javascript; charset=utf-8" },
   "/fon/figtree.woff2": { file: "fon/figtree.woff2", type: "font/woff2" },
   "/jadual.html": { file: "jadual.html", type: "text/html; charset=utf-8" },
@@ -57,7 +59,8 @@ const STATIC_FILES: Record<string, { file: string; type: string }> = {
   "/favicon.png": { file: "favicon.png", type: "image/png" },
 };
 /** Reachable before signing in. */
-const PUBLIC_FILES = new Set(["/login.html", "/login.js", "/akaun.css", "/rangka.css", "/jemput.html", "/jemput.js", "/fon/figtree.woff2", "/logo-mark.png", "/favicon.png"]);
+// The privacy policy is public: Meta links to it from the app.
+const PUBLIC_FILES = new Set(["/privasi.html", "/privasi.css", "/login.html", "/login.js", "/akaun.css", "/rangka.css", "/jemput.html", "/jemput.js", "/fon/figtree.woff2", "/logo-mark.png", "/favicon.png"]);
 const SECURITY_HEADERS = {
   "Cache-Control": "no-store",
   "X-Content-Type-Options": "nosniff",

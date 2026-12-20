@@ -1,0 +1,10 @@
+/* Dasar Privasi: a public page, readable on a phone. */
+.privasi { max-width: 760px; margin: 0 auto; padding: 32px 18px 48px; display: flex; flex-direction: column; gap: 18px; }
+.privasi .center-brand { align-self: center; margin: 0; }
+.privasi .card { padding: 26px 28px; line-height: 1.6; }
+.privasi h1 { margin: 0 0 2px; font-size: 26px; letter-spacing: -0.01em; }
+.privasi h2 { margin: 22px 0 6px; font-size: 16.5px; }
+.privasi p, .privasi ul { margin: 0 0 8px; }
+.privasi ul { padding-left: 20px; }
+.privasi li { margin: 3px 0; }
+@media (max-width: 560px) { .privasi .card { padding: 20px 18px; } }

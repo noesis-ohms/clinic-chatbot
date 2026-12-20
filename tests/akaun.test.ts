@@ -42,6 +42,8 @@ test("first sign-in creates the master admin with the old dashboard password", a
   const { base, close } = await start();
   try {
     assert.equal((await fetch(`${base}/login.html`)).status, 200);
+    assert.equal((await fetch(`${base}/privasi.html`)).status, 200);
+    assert.equal((await fetch(`${base}/privasi.css`)).status, 200);
     const page = await fetch(`${base}/`, { redirect: "manual" });
     assert.equal(page.status, 302);
     assert.match(page.headers.get("location") ?? "", /^login\.html/);
