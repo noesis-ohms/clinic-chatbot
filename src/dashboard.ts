@@ -2,6 +2,7 @@ import { randomUUID, timingSafeEqual } from "node:crypto";
 import { readFileSync, renameSync, writeFileSync } from "node:fs";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import { isIP } from "node:net";
+import { join } from "node:path";
 import { parseArgs } from "node:util";
 import Anthropic from "@anthropic-ai/sdk";
 import { loadAgentTeam, type AgentTeam } from "./agents.ts";
@@ -20,6 +21,7 @@ import { formatPrice } from "./import-harga.ts";
 import { bulanAda, CAJ_LALAI, laporanBulan, SERVER_LALAI } from "./laporan.ts";
 import { bacaAktiviti, bezaBaris, catatAktiviti, ringkasAktiviti, type JenisAktiviti } from "./aktiviti.ts";
 import { bacaLogMesej, ringkasLogMesej } from "./logmesej.ts";
+import { arkibkan, semakStoran, type LaporanStoran } from "./storan.ts";
 import { ambilKadar, KADAR_SETIAP_MS, loadKadar, saveKadar } from "./kadar.ts";
 import { bacaExcelRoster, gabung, loadRoster, saveRoster, segerakKlinikOS, tarikhMalaysia, type KlinikOSOptions } from "./roster.ts";
 import { computeStats, RANGES, type RangeKey } from "./stats.ts";
@@ -57,6 +59,9 @@ const STATIC_FILES: Record<string, { file: string; type: string }> = {
   "/laporan.js": { file: "laporan.js", type: "text/javascript; charset=utf-8" },
   "/aktiviti.html": { file: "aktiviti.html", type: "text/html; charset=utf-8" },
   "/log-mesej.html": { file: "log-mesej.html", type: "text/html; charset=utf-8" },
+  "/storan.html": { file: "storan.html", type: "text/html; charset=utf-8" },
+  "/storan.css": { file: "storan.css", type: "text/css; charset=utf-8" },
+  "/storan.js": { file: "storan.js", type: "text/javascript; charset=utf-8" },
   "/log-mesej.css": { file: "log-mesej.css", type: "text/css; charset=utf-8" },
   "/log-mesej.js": { file: "log-mesej.js", type: "text/javascript; charset=utf-8" },
   "/aktiviti.css": { file: "aktiviti.css", type: "text/css; charset=utf-8" },
@@ -240,6 +245,22 @@ export function createDashboardServer({
     const baru: Cab = { cawangan, laluan: tempat, readLog: recordsReader(tempat.log), statsCache: new Map() };
     cabang.set(id, baru);
     return baru;
+  };
+  // Storan & database (storan.html): what each kind of data takes, checked at most every 10 minutes for the menu's warning.
+  const storanSekarang = (): LaporanStoran => semakStoran(dataDir, senaraiCawangan().flatMap((c) => {
+    const cab = cabFor(c.id);
+    return cab ? [{ id: c.id, nama: c.nama, log: cab.laluan.log, inbox: cab.laluan.inbox, media: join(cab.laluan.data, "media") }] : [];
+  }));
+  let storanCache: { masa: number; status: LaporanStoran["status"] } | null = null;
+  const statusStoran = (): LaporanStoran["status"] => {
+    if (!storanCache || Date.now() - storanCache.masa > 10 * 60_000) {
+      try {
+        storanCache = { masa: Date.now(), status: storanSekarang().status };
+      } catch {
+        storanCache = { masa: Date.now(), status: "ok" };
+      }
+    }
+    return storanCache.status;
   };
   const akaun = new Akaun(password ? usersPath : null);
   const key = secret ?? (password && usersPath ? sessionSecret(`${dataDir}/.rahsia-sesi`) : Buffer.alloc(32));
@@ -425,6 +446,8 @@ export function createDashboardServer({
       return sendJson(res, 200, {
         ...awam(user), pemilik: Boolean(password ? user.pemilik : true),
         bolehLatih: boleh(user.peranan, "latih"), bolehAkaun: boleh(user.peranan, "akaun"), logMasuk: Boolean(password),
+        // The owner sees a mark on the menu when the server's storage needs attention.
+        ...((password ? user.pemilik : true) ? { storan: statusStoran() } : {}),
       });
     }
     if (url.pathname === "/api/saya" && req.method === "POST") {
@@ -762,6 +785,42 @@ export function createDashboardServer({
       else if (teksItem(selepas) !== teksLama) catat("otak_ubah", teksItem(selepas));
       return sendJson(res, 200, selepas);
     }
+    // ---------- Storan & database: the software owner only ----------
+    if ((url.pathname === "/storan.html" || url.pathname.startsWith("/api/storan")) && !pemilik) {
+      if (url.pathname.startsWith("/api/storan")) return sendJson(res, 403, { ralat: "Hanya pemilik boleh lihat storan." });
+      res.writeHead(302, { ...SECURITY_HEADERS, Location: "./" }).end();
+      return;
+    }
+    if (url.pathname === "/api/storan" && req.method === "GET") {
+      const laporan = storanSekarang();
+      storanCache = { masa: Date.now(), status: laporan.status };
+      return sendJson(res, 200, laporan);
+    }
+    if (url.pathname === "/api/storan/arkib" && req.method === "POST") {
+      if (!fromDashboard(req)) return sendJson(res, 403, { ralat: "Ditolak." });
+      const body = await readJson(req);
+      const bulan = Number(body?.bulan);
+      if (![3, 6, 12].includes(bulan)) return sendJson(res, 400, { ralat: "Pilih 3, 6 atau 12 bulan." });
+      const sasaran = String(body?.sasaran ?? "");
+      const logCawangan = /^log:([a-z0-9-]{1,40})$/.exec(sasaran);
+      const cabArkib = logCawangan ? cabFor(logCawangan[1]!) : null;
+      const fail = sasaran === "aktiviti" ? aktivitiPath : cabArkib?.laluan.log;
+      if (!fail) return sendJson(res, 400, { ralat: "Tiada data itu." });
+      // Everything before the 1st of the month, `bulan` months ago, Malaysia time.
+      const kini = new Date(Date.now() + 8 * 3_600_000);
+      const sebelum = new Date(Date.UTC(kini.getUTCFullYear(), kini.getUTCMonth() - bulan, 1) - 8 * 3_600_000);
+      try {
+        const hasil = arkibkan(fail, join(dataDir, "arkib"), sebelum);
+        // The chat log was shortened: read it afresh, from the start.
+        if (logCawangan && hasil.dipindah) cabang.delete(logCawangan[1]!);
+        storanCache = null;
+        return sendJson(res, 200, { ...hasil, sebelum: sebelum.toISOString() });
+      } catch (error) {
+        console.error(`Archive failed: ${error instanceof Error ? error.message : error}`);
+        return sendJson(res, 500, { ralat: "Tidak dapat mengarkibkan. Cuba lagi." });
+      }
+    }
+
     if (req.method !== "GET") {
       res.writeHead(405, SECURITY_HEADERS).end();
       return;

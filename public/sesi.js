@@ -47,6 +47,7 @@
     analisis: ["M4 20h16", "M6.5 16.5v-4", "M11 16.5V8", "M15.5 16.5v-6", "M20 4.5l-4.5 3.5-4-2.5L5 9.5"],
     lagi: ["M4 7h16", "M4 12h16", "M4 17h16"],
     aktiviti: ["M4 19.5h16", "M7 16v-3.5", "M11 16V8.5", "M15 16v-5", "M19 16V5.5", "M17.2 3.6 19 5.5l1.8-1.9"],
+    storan: ["M5 6c0-1.4 3.1-2.5 7-2.5s7 1.1 7 2.5-3.1 2.5-7 2.5S5 7.4 5 6z", "M5 6v12c0 1.4 3.1 2.5 7 2.5s7-1.1 7-2.5V6", "M5 12c0 1.4 3.1 2.5 7 2.5s7-1.1 7-2.5"],
     log: ["M4 7.5h12", "M13 4.5l3 3-3 3", "M20 16.5H8", "M11 13.5l-3 3 3 3"],
     cawangan: ["M4 20.5h16", "M6 20.5V8.5l6-4 6 4v12", "M10 20.5v-4.5h4v4.5", "M9.5 11h.01", "M14.5 11h.01"],
   };
@@ -89,6 +90,7 @@
     { id: "pengguna", label: "Pengguna", href: "akaun.html#pengguna", active: () => page === "akaun.html" && location.hash !== "#profil", perlu: "bolehAkaun" },
     { id: "aktiviti", label: "Aktiviti latih bot", href: "aktiviti.html", active: () => page === "aktiviti.html", perlu: "pemilik" },
     { id: "laporan", label: "Laporan kos", href: "laporan.html", active: () => page === "laporan.html", perlu: "pemilik" },
+    { id: "storan", label: "Storan & database", href: "storan.html", active: () => page === "storan.html", perlu: "pemilik" },
   ];
 
   const nav = document.getElementById("menu");
@@ -103,7 +105,8 @@
         list.append(make("li", { class: "menu-gap", "aria-hidden": "true" }));
         continue;
       }
-      const badge = item.id === "tindakan" ? make("span", { class: "menu-badge", id: "menu-badge", hidden: "" }) : null;
+      const badge = item.id === "tindakan" ? make("span", { class: "menu-badge", id: "menu-badge", hidden: "" })
+        : item.id === "storan" ? make("span", { class: "menu-badge", id: "storan-badge", hidden: "" }) : null;
       const link = make("a", { class: "menu-item", href: item.href, title: item.label }, [icon(item.id), make("span", { class: "menu-label", text: item.label }), badge]);
       links.set(item, link);
       list.append(make("li", item.perlu ? { hidden: "" } : {}, [link]));
@@ -198,6 +201,15 @@
     window.saya.then((me) => {
       if (!me) return;
       for (const [item, link] of links) if (item.perlu) link.parentElement.hidden = !me[item.perlu];
+      // Storage needs attention: a "!" on the menu, and on "Lagi" on phones.
+      const storan = document.getElementById("storan-badge");
+      if (storan && me.storan && me.storan !== "ok") {
+        storan.textContent = "!";
+        storan.hidden = false;
+        storan.parentElement.setAttribute("aria-label", `Storan & database: ${me.storan === "kritikal" ? "perlu dikosongkan sekarang" : "hampir penuh"}`);
+        storan.parentElement.title = me.storan === "kritikal" ? "Storan perlu dikosongkan sekarang" : "Storan hampir penuh";
+        if (!document.getElementById("lagi-badge")) lagi.append(make("span", { class: "menu-badge", id: "lagi-badge", text: "!" }));
+      }
       if (me.logMasuk) {
         const initials = me.nama.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0].toUpperCase()).join("");
         const user = make("a", { class: "menu-user", href: "akaun.html#profil", title: "Profil saya" }, [

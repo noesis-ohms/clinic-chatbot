@@ -364,3 +364,40 @@ test("the owner sees who trained the bot and what they put in; nobody else does"
     await close();
   }
 });
+
+test("only the owner sees storage, archives old chat-log months, and gets the menu warning", async () => {
+  const { base, dir, close } = await start();
+  try {
+    const owner = cookieOf(await post(base, "/api/masuk/mula", { nama: "Farhan", username: "farhan", password: "kuat12345", kataLaluanLama: "rahsia-lama" }));
+    const admin = await invite(base, owner, "masteradmin", "kedua");
+    assert.equal((await fetch(`${base}/api/storan`, { headers: { Cookie: admin } })).status, 403);
+    assert.equal((await post(base, "/api/storan/arkib", { sasaran: "aktiviti", bulan: 6 }, admin)).status, 403);
+    assert.equal((await fetch(`${base}/storan.html`, { headers: { Cookie: admin }, redirect: "manual" })).status, 302);
+    assert.equal((await (await fetch(`${base}/api/saya`, { headers: { Cookie: admin } })).json()).storan, undefined);
+    assert.match((await (await fetch(`${base}/api/saya`, { headers: { Cookie: owner } })).json()).storan, /^(ok|amaran|kritikal)$/);
+
+    const r = await (await fetch(`${base}/api/storan`, { headers: { Cookie: owner } })).json();
+    assert.equal(r.status === "ok" || r.cakera?.status !== "ok", true);
+    const log = r.item.find((i: { id: string }) => i.id.startsWith("log:"));
+    assert.ok(log.bait > 0);
+    assert.ok(log.arkib.rekodSejak);
+    assert.equal((await post(base, "/api/storan/arkib", { sasaran: log.arkib.sasaran, bulan: 5 }, owner)).status, 400);
+    assert.equal((await post(base, "/api/storan/arkib", { sasaran: "../x", bulan: 6 }, owner)).status, 400);
+
+    // A year-old record goes to the archive; today's stays.
+    appendRecord(join(dir, "log.jsonl"), {
+      ts: "2025-01-02T03:00:00.000Z", conversationId: "lama", channel: "whatsapp", agentId: "kak-liza", question: "Lama", reply: "Ok",
+      kecemasan: false, maklumatTiada: false, perluStaf: false, refusal: false, fallbackUsed: false, latencyMs: 1,
+      usage: { input: 1, output: 1, cacheRead: 0, cacheWrite: 0 },
+    });
+    const a = await post(base, "/api/storan/arkib", { sasaran: log.arkib.sasaran, bulan: 6 }, owner);
+    assert.equal(a.status, 200);
+    assert.deepEqual(await a.json().then((x) => [x.dipindah, x.kekal]), [1, 1]);
+    assert.doesNotMatch(readFileSync(join(dir, "log.jsonl"), "utf8"), /"lama"/);
+    const lepas = await (await fetch(`${base}/api/storan`, { headers: { Cookie: owner } })).json();
+    assert.equal(lepas.arkib.length, 1);
+    assert.equal((await fetch(`${base}/storan.html`, { headers: { Cookie: owner } })).status, 200);
+  } finally {
+    await close();
+  }
+});
