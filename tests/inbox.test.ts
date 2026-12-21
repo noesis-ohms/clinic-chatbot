@@ -56,7 +56,7 @@ test("receipts move ticks forward only", () => {
   assert.equal(inbox.get(PHONE)!.mesej[1]!.tanda, "dibaca");
 });
 
-test("a staff reply pauses the bot for 30 minutes, then it answers by itself; WhatsApp's 24-hour window limits replies", () => {
+test("a staff reply pauses the bot for 15 minutes, then it answers by itself; WhatsApp's 24-hour window limits replies", () => {
   const c = clock();
   const inbox = new Inbox(null, c.now);
   inbox.incoming({ id: "in", from: PHONE, type: "text", text: "Nak cakap dengan staf" });
@@ -67,7 +67,7 @@ test("a staff reply pauses the bot for 30 minutes, then it answers by itself; Wh
   c.advance(STAFF_REPLY_HOLD_MS - 60_000);
   inbox.outgoing(PHONE, "Ada lagi?", "staf");
   c.advance(STAFF_REPLY_HOLD_MS - 1);
-  assert.equal(inbox.staffActive(PHONE), true, "each staff reply starts the 30 minutes again");
+  assert.equal(inbox.staffActive(PHONE), true, "each staff reply starts the 15 minutes again");
   c.advance(2);
   assert.equal(inbox.staffActive(PHONE), false, "back to the bot by itself");
 
