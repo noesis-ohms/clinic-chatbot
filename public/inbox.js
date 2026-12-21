@@ -173,7 +173,10 @@ function renderChat() {
   $("chat-name").textContent = displayName(chat);
   $("chat-phone").textContent = chat.nama ? formatPhone(chat.phone) : "WhatsApp";
   $("chat-avatar").replaceWith(Object.assign(avatar(chat), { id: "chat-avatar" }));
-  $("chat-mode").textContent = chat.stafAktif ? "Staf sedang balas · bot berhenti" : "Bot sedang menjawab";
+  const sambung = chat.stafAktif && chat.stafHingga ? new Date(chat.stafHingga) : null;
+  $("chat-mode").textContent = sambung
+    ? `Staf sedang balas · bot sambung sendiri pukul ${sambung.toLocaleTimeString("ms-MY", { timeZone: "Asia/Kuala_Lumpur", hour: "2-digit", minute: "2-digit", hourCycle: "h23" })}`
+    : "Bot sedang menjawab";
   $("chat-mode").className = chat.stafAktif ? "mode staff" : "mode";
   $("toggle-mode").textContent = chat.stafAktif ? "Serah kepada bot" : "Ambil alih";
   $("pin").setAttribute("aria-pressed", String(chat.pin === true));

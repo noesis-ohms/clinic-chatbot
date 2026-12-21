@@ -7,7 +7,7 @@ import { test } from "node:test";
 import type { Server } from "node:http";
 import { loadAgentTeam } from "../src/agents.ts";
 import { createDashboardServer } from "../src/dashboard.ts";
-import { createInboxServer, Inbox, STAFF_HOLD_MS, WINDOW_MS } from "../src/inbox.ts";
+import { createInboxServer, Inbox, STAFF_HOLD_MS, STAFF_REPLY_HOLD_MS, WINDOW_MS } from "../src/inbox.ts";
 import { parseStatuses, parseWebhook, WhatsAppBot } from "../src/whatsapp.ts";
 
 const PHONE = "60123456789";
@@ -56,7 +56,7 @@ test("receipts move ticks forward only", () => {
   assert.equal(inbox.get(PHONE)!.mesej[1]!.tanda, "dibaca");
 });
 
-test("staff replies pause the bot for 12 hours; WhatsApp's 24-hour window limits replies", () => {
+test("a staff reply pauses the bot for 30 minutes, then it answers by itself; WhatsApp's 24-hour window limits replies", () => {
   const c = clock();
   const inbox = new Inbox(null, c.now);
   inbox.incoming({ id: "in", from: PHONE, type: "text", text: "Nak cakap dengan staf" });
@@ -64,15 +64,25 @@ test("staff replies pause the bot for 12 hours; WhatsApp's 24-hour window limits
   inbox.outgoing(PHONE, "Saya staf, boleh bantu.", "staf");
   assert.equal(inbox.staffActive(PHONE), true);
   assert.equal(inbox.get(PHONE)!.belumBaca, 0);
-  c.advance(STAFF_HOLD_MS + 1);
-  assert.equal(inbox.staffActive(PHONE), false);
+  c.advance(STAFF_REPLY_HOLD_MS - 60_000);
+  inbox.outgoing(PHONE, "Ada lagi?", "staf");
+  c.advance(STAFF_REPLY_HOLD_MS - 1);
+  assert.equal(inbox.staffActive(PHONE), true, "each staff reply starts the 30 minutes again");
+  c.advance(2);
+  assert.equal(inbox.staffActive(PHONE), false, "back to the bot by itself");
 
   assert.equal(inbox.canReply(PHONE), true);
   c.advance(WINDOW_MS);
   assert.equal(inbox.canReply(PHONE), false);
 
+  // "Ambil alih" holds 12 hours, and a staff reply does not shorten it.
   inbox.setStaff(PHONE, true);
+  inbox.outgoing(PHONE, "Saya uruskan.", "staf");
+  c.advance(STAFF_REPLY_HOLD_MS + 1);
   assert.equal(inbox.staffActive(PHONE), true);
+  c.advance(STAFF_HOLD_MS);
+  assert.equal(inbox.staffActive(PHONE), false);
+  inbox.setStaff(PHONE, true);
   inbox.setStaff(PHONE, false);
   assert.equal(inbox.staffActive(PHONE), false);
 });

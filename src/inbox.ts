@@ -12,8 +12,10 @@ import { gambarUntukHantar, jadiPelekat, pelekatSah, type Gambar, type MediaStor
 export const DEFAULT_INBOX_PATH = "data/inbox.json";
 /** WhatsApp allows ordinary messages only this long after the patient's last message. */
 export const WINDOW_MS = 24 * 60 * 60 * 1000;
-/** After a staff reply the bot stays quiet in that chat this long (each staff reply starts it again). */
+/** "Ambil alih": staff take the chat and the bot stays quiet this long, or until they hand it back. */
 export const STAFF_HOLD_MS = 12 * 60 * 60 * 1000;
+/** After a staff reply the bot stays quiet this long, then answers again by itself (each staff reply starts it again). */
+export const STAFF_REPLY_HOLD_MS = 30 * 60 * 1000;
 /** Chats quiet for longer than this are removed. */
 const KEEP_MS = 60 * 24 * 60 * 60 * 1000;
 const MAX_MESSAGES = 300;
@@ -141,7 +143,9 @@ export class Inbox {
     if (jejak && dari === "bot") message.jejak = jejak;
     this.push(chat, message);
     if (dari === "staf") {
-      chat.stafHingga = new Date(this.now() + STAFF_HOLD_MS).toISOString();
+      // Back to the bot 30 minutes after the last staff reply; a longer "Ambil alih" is kept.
+      const hingga = this.now() + STAFF_REPLY_HOLD_MS;
+      if (!chat.stafHingga || Date.parse(chat.stafHingga) < hingga) chat.stafHingga = new Date(hingga).toISOString();
       chat.belumBaca = 0;
     }
     this.save();
