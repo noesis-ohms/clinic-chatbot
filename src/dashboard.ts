@@ -29,7 +29,7 @@ import { ambilKadar, KADAR_SETIAP_MS, loadKadar, saveKadar } from "./kadar.ts";
 import { bacaExcelRoster, gabung, loadRoster, saveRoster, segerakKlinikOS, tarikhMalaysia, type KlinikOSOptions } from "./roster.ts";
 import { computeStats, RANGES, type RangeKey } from "./stats.ts";
 import { analisaChat, ANALISIS_SETIAP_MS, eksportCsv, loadAnalisis, mingguLepas, simpanAnalisis, type Analisis } from "./analisis.ts";
-import { cawanganReader, laluan, saveCawangan, semakCawangan, UTAMA, type Cawangan, type Laluan } from "./cawangan.ts";
+import { cawanganReader, laluan, pasangLain, saveCawangan, semakCawangan, UTAMA, type Cawangan, type Laluan } from "./cawangan.ts";
 
 const PUBLIC_DIR = new URL("../public/", import.meta.url);
 const STATIC_FILES: Record<string, { file: string; type: string }> = {
@@ -963,6 +963,15 @@ function sendFile(res: ServerResponse, pathname: string): void {
     return;
   }
   res.writeHead(200, { ...SECURITY_HEADERS, "Content-Type": asset.type });
+  if (pathname === "/privasi.html" && pasangLain()) {
+    // Another clinic's install: the same policy with its own name, number and address (KLINIK_* in .env).
+    const esc = (v: string | undefined, asal: string) => (v?.trim() || asal).slice(0, 200).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+    res.end(readFileSync(new URL("privasi-umum.html", PUBLIC_DIR), "utf8")
+      .replaceAll("__KLINIK__", esc(process.env.KLINIK_NAMA, "klinik ini"))
+      .replaceAll("__TELEFON__", esc(process.env.KLINIK_TELEFON, "nombor WhatsApp klinik"))
+      .replaceAll("__ALAMAT__", esc(process.env.KLINIK_ALAMAT, "")));
+    return;
+  }
   res.end(readFileSync(new URL(asset.file, PUBLIC_DIR)));
 }
 

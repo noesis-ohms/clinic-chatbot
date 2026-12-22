@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { loadAgentTeam } from "../src/agents.ts";
-import { idDaripada, laluan, loadCawangan, saveCawangan, semakCawangan } from "../src/cawangan.ts";
+import { cawanganUtama, idDaripada, laluan, loadCawangan, pasangLain, saveCawangan, semakCawangan, UTAMA } from "../src/cawangan.ts";
 import { createDashboardServer } from "../src/dashboard.ts";
 import { createInboxServer, Inbox } from "../src/inbox.ts";
 import { appendRecord, type ChatRecord } from "../src/log.ts";
@@ -167,5 +167,25 @@ test("dashboard: errors marked as dealt with leave the count; new ones count aga
     assert.equal(stats.totals.errors, 1);
   } finally {
     await new Promise<void>((resolve) => server.close(() => resolve()));
+  }
+});
+
+test("another clinic's install: no Teratai name, roster or FAQ", () => {
+  const lain = { NAMA_PASANG: "amal", KLINIK_NAMA: "Klinik Amal" } as NodeJS.ProcessEnv;
+  assert.equal(pasangLain(lain), true);
+  assert.equal(pasangLain({ NAMA_PASANG: "klinik" } as NodeJS.ProcessEnv), false);
+  assert.equal(pasangLain({} as NodeJS.ProcessEnv), false);
+  assert.deepEqual([cawanganUtama(lain).nama, cawanganUtama(lain).klinikosBranch], ["Klinik Amal", undefined]);
+  assert.equal(cawanganUtama({ NAMA_PASANG: "amal" } as NodeJS.ProcessEnv).nama, "Klinik");
+  assert.equal(cawanganUtama({} as NodeJS.ProcessEnv).nama, "Klinik Teratai Al-Fatih");
+  const asal = process.env.NAMA_PASANG;
+  try {
+    process.env.NAMA_PASANG = "amal";
+    assert.equal(laluan(UTAMA, "data", ".").faq.base, "faq-baru.md");
+    delete process.env.NAMA_PASANG;
+    assert.equal(laluan(UTAMA, "data", ".").faq.base, "faq.md");
+  } finally {
+    if (asal === undefined) delete process.env.NAMA_PASANG;
+    else process.env.NAMA_PASANG = asal;
   }
 });

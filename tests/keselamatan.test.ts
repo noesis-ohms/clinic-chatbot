@@ -62,3 +62,30 @@ test("passwords anyone would guess first are refused", () => {
   }
   for (const p of ["kuat12345", "Biru-Laut-88", "sendiri123"]) assert.equal(checkPassword(p), null, p);
 });
+
+test("the privacy page: the clinic's own name for another install, escaped", async () => {
+  const asal = { ...process.env };
+  const { createDashboardServer } = await import("../src/dashboard.ts");
+  const { loadAgentTeam } = await import("../src/agents.ts");
+  const { mkdtempSync } = await import("node:fs");
+  const { tmpdir } = await import("node:os");
+  const { join } = await import("node:path");
+  const dir = mkdtempSync(join(tmpdir(), "privasi-"));
+  const server = createDashboardServer({ logPath: join(dir, "log.jsonl"), team: loadAgentTeam("agents"), dataDir: dir, kesPath: join(dir, "k.json"), otakPath: join(dir, "o.json"), password: "rahsia-lama", usersPath: join(dir, "p.json"), secret: Buffer.alloc(32, 3) });
+  await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
+  const base = `http://127.0.0.1:${(server.address() as import("node:net").AddressInfo).port}`;
+  try {
+    const teratai = await (await fetch(`${base}/privasi.html`)).text();
+    assert.match(teratai, /Klinik Teratai Al-Fatih/);
+    assert.match(teratai, /satu mesej\s+susulan/);
+    Object.assign(process.env, { NAMA_PASANG: "amal", KLINIK_NAMA: "Klinik <Amal>", KLINIK_TELEFON: "011-111 2222", KLINIK_ALAMAT: "Jalan 1, Johor" });
+    const amal = await (await fetch(`${base}/privasi.html`)).text();
+    assert.doesNotMatch(amal, /Teratai|Tropika|9784|__[A-Z]+__/);
+    assert.match(amal, /Klinik &#60;Amal&#62;/);
+    assert.match(amal, /"PADAM DATA SAYA" kepada 011-111 2222/);
+    assert.match(amal, /Jalan 1, Johor/);
+  } finally {
+    for (const k of ["NAMA_PASANG", "KLINIK_NAMA", "KLINIK_TELEFON", "KLINIK_ALAMAT"]) if (asal[k] === undefined) delete process.env[k]; else process.env[k] = asal[k];
+    await new Promise<void>((r) => server.close(() => r()));
+  }
+});

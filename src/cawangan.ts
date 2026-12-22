@@ -34,14 +34,20 @@ export interface Laluan {
 
 const ID = /^[a-z][a-z0-9-]{1,29}$/;
 
+/** Another clinic's own install on the same server (docs/pasang-klien.md): none of Teratai's defaults apply. */
+export function pasangLain(env: NodeJS.ProcessEnv = process.env): boolean {
+  return Boolean(env.NAMA_PASANG && env.NAMA_PASANG !== "klinik");
+}
+
 export function cawanganUtama(env: NodeJS.ProcessEnv = process.env): Cawangan {
   const fatih = Number(env.FATIH_BRANCH_ID);
+  const lain = pasangLain(env);
   return {
     id: UTAMA,
-    nama: "Klinik Teratai Al-Fatih",
+    nama: env.KLINIK_NAMA?.trim().slice(0, 60) || (lain ? "Klinik" : "Klinik Teratai Al-Fatih"),
     ...(env.WHATSAPP_PHONE_NUMBER_ID ? { waPhoneId: env.WHATSAPP_PHONE_NUMBER_ID } : {}),
     ...(Number.isInteger(fatih) && fatih > 0 ? { fatihBranchId: fatih } : {}),
-    klinikosBranch: "br-teratai",
+    ...(lain ? {} : { klinikosBranch: "br-teratai" }),
     ...(env.ALERT_EMAIL ? { emel: env.ALERT_EMAIL } : {}),
   };
 }
@@ -125,7 +131,8 @@ export function laluan(id: string, dataDir = "data", baseDir = ".", utama?: Part
       otak: utama?.otak ?? join(dataDir, "otak.json"),
       roster: utama?.roster ?? join(dataDir, "roster.json"),
       inbox: utama?.inbox ?? join(dataDir, "inbox.json"),
-      faq: kandunganPaths("faq", dataDir, baseDir),
+      // Another clinic's install starts from the blank FAQ, never Teratai's.
+      faq: pasangLain() ? { ...kandunganPaths("faq", dataDir, baseDir), base: join(baseDir, "faq-baru.md") } : kandunganPaths("faq", dataDir, baseDir),
       gaya,
     };
   }

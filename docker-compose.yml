@@ -2,6 +2,8 @@
 # and, once deploy/setup-whatsapp.sh has stored its keys, the WhatsApp bot at /whatsapp/webhook.
 # deploy/setup-docker.sh writes the values below into .env. When Traefik runs on a
 # Docker network rather than the host's, it also adds deploy/traefik-network.yml.
+# A second install on the same VPS (another clinic, docs/pasang-klien.md) lives in its own folder, with its own
+# name (NAMA_PASANG), domain, data volume and keys.
 services:
   dashboard:
     build: .
@@ -21,18 +23,23 @@ services:
       WHATSAPP_PHONE_NUMBER_ID: ${WHATSAPP_PHONE_NUMBER_ID:-}
       FATIH_BRANCH_ID: ${FATIH_BRANCH_ID:-}
       ALERT_EMAIL: ${ALERT_EMAIL:-}
+      # This install's name and clinic details (another clinic's own install: docs/pasang-klien.md).
+      NAMA_PASANG: ${NAMA_PASANG:-klinik}
+      KLINIK_NAMA: ${KLINIK_NAMA:-}
+      KLINIK_TELEFON: ${KLINIK_TELEFON:-}
+      KLINIK_ALAMAT: ${KLINIK_ALAMAT:-}
     volumes:
       - chatdata:/app/data
     labels:
       - traefik.enable=true
-      - traefik.http.routers.klinik-dashboard.rule=Host(`${DASHBOARD_HOST}`) && (Path(`/dashboard`) || PathPrefix(`/dashboard/`))
-      - traefik.http.routers.klinik-dashboard.entrypoints=websecure
-      - traefik.http.routers.klinik-dashboard.tls.certresolver=letsencrypt
-      - traefik.http.routers.klinik-dashboard.middlewares=klinik-dashboard-slash,klinik-dashboard-strip
-      - traefik.http.middlewares.klinik-dashboard-slash.redirectregex.regex=^(https?://[^/]+/dashboard)$$
-      - traefik.http.middlewares.klinik-dashboard-slash.redirectregex.replacement=$${1}/
-      - traefik.http.middlewares.klinik-dashboard-strip.stripprefix.prefixes=/dashboard
-      - traefik.http.services.klinik-dashboard.loadbalancer.server.port=3001
+      - traefik.http.routers.${NAMA_PASANG:-klinik}-dashboard.rule=Host(`${DASHBOARD_HOST}`) && (Path(`/dashboard`) || PathPrefix(`/dashboard/`))
+      - traefik.http.routers.${NAMA_PASANG:-klinik}-dashboard.entrypoints=websecure
+      - traefik.http.routers.${NAMA_PASANG:-klinik}-dashboard.tls.certresolver=letsencrypt
+      - traefik.http.routers.${NAMA_PASANG:-klinik}-dashboard.middlewares=${NAMA_PASANG:-klinik}-dashboard-slash,${NAMA_PASANG:-klinik}-dashboard-strip
+      - traefik.http.middlewares.${NAMA_PASANG:-klinik}-dashboard-slash.redirectregex.regex=^(https?://[^/]+/dashboard)$$
+      - traefik.http.middlewares.${NAMA_PASANG:-klinik}-dashboard-slash.redirectregex.replacement=$${1}/
+      - traefik.http.middlewares.${NAMA_PASANG:-klinik}-dashboard-strip.stripprefix.prefixes=/dashboard
+      - traefik.http.services.${NAMA_PASANG:-klinik}-dashboard.loadbalancer.server.port=3001
 
   whatsapp:
     build: .
@@ -59,14 +66,19 @@ services:
       SMTP_PASS: ${SMTP_PASS:-}
       ALERT_EMAIL: ${ALERT_EMAIL:-}
       DASHBOARD_HOST: ${DASHBOARD_HOST:-}
+      # This install's name and clinic details (another clinic's own install: docs/pasang-klien.md).
+      NAMA_PASANG: ${NAMA_PASANG:-klinik}
+      KLINIK_NAMA: ${KLINIK_NAMA:-}
+      KLINIK_TELEFON: ${KLINIK_TELEFON:-}
+      KLINIK_ALAMAT: ${KLINIK_ALAMAT:-}
     volumes:
       - chatdata:/app/data
     labels:
       - traefik.enable=true
-      - traefik.http.routers.klinik-whatsapp.rule=Host(`${DASHBOARD_HOST}`) && PathPrefix(`/whatsapp/`)
-      - traefik.http.routers.klinik-whatsapp.entrypoints=websecure
-      - traefik.http.routers.klinik-whatsapp.tls.certresolver=letsencrypt
-      - traefik.http.services.klinik-whatsapp.loadbalancer.server.port=3002
+      - traefik.http.routers.${NAMA_PASANG:-klinik}-whatsapp.rule=Host(`${DASHBOARD_HOST}`) && PathPrefix(`/whatsapp/`)
+      - traefik.http.routers.${NAMA_PASANG:-klinik}-whatsapp.entrypoints=websecure
+      - traefik.http.routers.${NAMA_PASANG:-klinik}-whatsapp.tls.certresolver=letsencrypt
+      - traefik.http.services.${NAMA_PASANG:-klinik}-whatsapp.loadbalancer.server.port=3002
 
 volumes:
   chatdata:
