@@ -1,0 +1,209 @@
+/* The shell every signed-in page shares: the font, the side menu (#menu, built by sesi.js) and motion. */
+@font-face {
+  font-family: "Figtree";
+  font-style: normal;
+  font-weight: 400 700;
+  font-display: swap;
+  src: url("fon/figtree.woff2") format("woff2"); /* SIL Open Font License, see fon/OFL.txt */
+}
+
+:root {
+  --r-page: #f5f5fa;
+  --r-menu: #ecebf6;
+  --r-ink: #111a3a;
+  --r-muted: #5c6180;
+  --r-line: rgba(17, 26, 58, 0.10);
+  --r-accent: #6a2ee8;
+  --r-pill: #ffffff;
+  --r-badge: #cf4038;
+  --r-font: "Figtree", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --r-ease: cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --r-page: #0e0f1f;
+    --r-menu: #15162b;
+    --r-ink: #e8e8f3;
+    --r-muted: #9b9db8;
+    --r-line: rgba(255, 255, 255, 0.08);
+    --r-accent: #8a63ff;
+    --r-pill: #26264a;
+    --r-badge: #e5655e;
+  }
+}
+
+.shell { display: grid; grid-template-columns: auto minmax(0, 1fr); min-height: 100vh; min-height: 100dvh; background: var(--r-page); }
+/* Pages that fill the screen (Peti masuk, Latih bot) scroll inside, not as a whole. */
+.shell.fill { height: 100vh; height: 100dvh; }
+.shell.fill > :last-child { min-height: 0; height: 100%; }
+
+/* ---------- Side menu: a strip of groups, and a panel with the pages of the group chosen ---------- */
+.menu {
+  position: sticky; top: 0; z-index: 20; height: 100vh; height: 100dvh; display: flex;
+  background: var(--r-menu); color: var(--r-ink); border-right: 1px solid var(--r-line); font: 14px/1.4 var(--r-font);
+}
+.menu-jalur {
+  flex: none; width: 68px; display: flex; flex-direction: column; align-items: center; gap: 14px; padding: 16px 0 12px;
+  background: color-mix(in srgb, var(--r-menu) 82%, var(--r-accent) 6%); border-right: 1px solid var(--r-line); overflow-y: auto;
+}
+.menu-logo { display: grid; place-items: center; border-radius: 9px; }
+.menu-logo:focus-visible { outline: 2px solid var(--r-accent); outline-offset: 2px; }
+.menu-kumpulan { display: flex; flex-direction: column; align-items: center; gap: 6px; }
+.menu-k {
+  position: relative; width: 54px; padding: 8px 0 6px; border: 0; border-radius: 11px; background: none; cursor: pointer;
+  display: flex; flex-direction: column; align-items: center; gap: 3px; color: var(--r-muted); font: 600 10.5px/1.2 var(--r-font);
+  transition: background 0.15s, color 0.15s; -webkit-tap-highlight-color: transparent;
+}
+.menu-k:hover { color: var(--r-ink); background: color-mix(in srgb, var(--r-pill) 55%, transparent); }
+.menu-k[aria-current="true"] { color: var(--r-accent); background: var(--r-pill); box-shadow: 0 1px 2px rgba(17, 26, 58, 0.08); }
+/* The group of the page you are on, when another group is shown. */
+.menu-k.di-sini:not([aria-current="true"])::after { content: ""; position: absolute; left: -7px; top: 50%; width: 3px; height: 18px; margin-top: -9px; border-radius: 2px; background: var(--r-accent); }
+.menu-k:focus-visible { outline: 2px solid var(--r-accent); outline-offset: 1px; }
+.menu-k .menu-badge { position: absolute; top: -3px; right: 1px; min-width: 17px; padding: 0 4px; font-size: 10.5px; line-height: 17px; }
+.menu-k[hidden] { display: none; }
+
+.menu-panel { width: 212px; display: flex; flex-direction: column; gap: 4px; padding: 18px 10px 14px; overflow-y: auto; }
+.menu-brand { display: block; padding: 0 8px 8px; color: var(--r-ink); text-decoration: none; }
+.menu-brand strong { display: block; font-size: 15px; font-weight: 650; letter-spacing: -0.01em; }
+.menu-brand small { display: block; color: var(--r-muted); font-size: 12px; }
+/* Branch switcher, under the name. */
+.menu-cawangan {
+  margin: 0 4px 6px; padding: 7px 28px 7px 10px; border: 1px solid var(--r-line); border-radius: 9px;
+  background: var(--r-pill); color: var(--r-ink); font: 600 13px/1.2 var(--r-font); cursor: pointer;
+  appearance: none; background-image: linear-gradient(45deg, transparent 50%, currentColor 50%), linear-gradient(135deg, currentColor 50%, transparent 50%);
+  background-position: calc(100% - 15px) 52%, calc(100% - 10px) 52%; background-size: 5px 5px; background-repeat: no-repeat;
+}
+.menu-cawangan:focus-visible { outline: 2px solid var(--r-accent); outline-offset: 1px; }
+.menu-cawangan[hidden] { display: none; }
+.menu-tajuk { margin: 10px 8px 8px; font-size: 17px; font-weight: 700; letter-spacing: -0.01em; }
+/* Only the chosen group's pages show (phones show them all, below). */
+.menu-bahagian { display: none; }
+.menu[data-k="harian"] .menu-bahagian[data-k="harian"], .menu[data-k="bot"] .menu-bahagian[data-k="bot"],
+.menu[data-k="jualan"] .menu-bahagian[data-k="jualan"], .menu[data-k="tetapan"] .menu-bahagian[data-k="tetapan"] { display: block; animation: r-masuk 0.22s var(--r-ease) both; }
+
+.menu-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
+.menu-item {
+  display: flex; align-items: center; gap: 11px; padding: 9px 10px; border-radius: 9px;
+  color: var(--r-muted); text-decoration: none; font-weight: 500; transition: color 0.15s, background 0.15s;
+}
+.menu-item svg { flex: none; }
+.menu-item:hover { color: var(--r-ink); }
+.menu-item[aria-current="page"] { color: var(--r-ink); font-weight: 600; background: var(--r-pill); box-shadow: 0 1px 2px rgba(17, 26, 58, 0.08); }
+.menu-item[aria-current="page"] svg { color: var(--r-accent); }
+.menu-item:focus-visible, .menu-user:focus-visible, .menu-out:focus-visible { outline: 2px solid var(--r-accent); outline-offset: 1px; }
+.menu-label { flex: 1; white-space: nowrap; }
+.menu-badge {
+  min-width: 20px; padding: 1px 6px; border-radius: 10px; background: var(--r-badge); color: #fff;
+  font-size: 12px; font-weight: 600; text-align: center; font-variant-numeric: tabular-nums;
+}
+
+/* You, at the foot of the strip: your initials open your profile. */
+.menu-foot { margin-top: auto; display: flex; flex-direction: column; align-items: center; gap: 4px; }
+.menu-user { display: flex; align-items: center; gap: 10px; padding: 4px; border-radius: 50%; color: var(--r-ink); text-decoration: none; }
+.menu-user:hover .avatar-mini, .menu-user[aria-current="page"] .avatar-mini { box-shadow: 0 0 0 3px var(--r-pill), 0 0 0 5px var(--r-accent); }
+.menu-user-nama { display: none; min-width: 0; }
+.menu-user strong, .menu-user small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.menu-user strong { font-size: 13.5px; font-weight: 600; }
+.menu-user small { font-size: 12px; color: var(--r-muted); }
+.avatar-mini {
+  flex: none; width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center;
+  background: var(--r-accent); color: #fff; font-size: 12.5px; font-weight: 650; letter-spacing: 0.02em; transition: box-shadow 0.15s;
+}
+.menu-out { flex: none; border: 0; background: none; color: var(--r-muted); padding: 8px; border-radius: 8px; cursor: pointer; display: grid; place-items: center; }
+.menu-out:hover { color: var(--r-ink); background: var(--r-pill); }
+
+/* Narrow screens, and pages with their own lists (Peti masuk, Latih bot): only the strip; a group's panel opens over the page. */
+@media (min-width: 701px) {
+  .menu.rail .menu-panel {
+    position: absolute; left: 100%; top: 0; bottom: 0; background: var(--r-menu); border-right: 1px solid var(--r-line);
+    box-shadow: 12px 0 32px rgba(10, 12, 40, 0.14); transform: translateX(-8px); opacity: 0; visibility: hidden;
+    transition: transform 0.2s var(--r-ease), opacity 0.2s, visibility 0s 0.2s;
+  }
+  .menu.rail.panel-buka .menu-panel { transform: none; opacity: 1; visibility: visible; transition: transform 0.2s var(--r-ease), opacity 0.2s; }
+  .menu.rail { border-right: 0; }
+  .menu.rail .menu-k[aria-current="true"]:not([aria-expanded="true"]) { background: none; box-shadow: none; color: var(--r-muted); }
+  .menu.rail .menu-k.di-sini:not([aria-expanded="true"]) { color: var(--r-accent); background: var(--r-pill); box-shadow: 0 1px 2px rgba(17, 26, 58, 0.08); }
+  .menu.rail .menu-k.di-sini::after { display: none; }
+}
+@media (min-width: 701px) and (max-width: 1023px) {
+  .menu .menu-panel {
+    position: absolute; left: 100%; top: 0; bottom: 0; background: var(--r-menu); border-right: 1px solid var(--r-line);
+    box-shadow: 12px 0 32px rgba(10, 12, 40, 0.14); transform: translateX(-8px); opacity: 0; visibility: hidden;
+    transition: transform 0.2s var(--r-ease), opacity 0.2s, visibility 0s 0.2s;
+  }
+  .menu.panel-buka .menu-panel { transform: none; opacity: 1; visibility: visible; transition: transform 0.2s var(--r-ease), opacity 0.2s; }
+  .menu { border-right: 0; }
+  .menu .menu-k[aria-current="true"]:not([aria-expanded="true"]) { background: none; box-shadow: none; color: var(--r-muted); }
+  .menu .menu-k.di-sini:not([aria-expanded="true"]) { color: var(--r-accent); background: var(--r-pill); box-shadow: 0 1px 2px rgba(17, 26, 58, 0.08); }
+  .menu .menu-k.di-sini::after { display: none; }
+}
+
+/* The short menu along the bottom of a phone. Built by sesi.js; hidden elsewhere. */
+.tabbar, .menu-latar { display: none; }
+
+/* ---------- Phones: a tab bar at the bottom; "Lagi" opens the whole menu as a sheet ---------- */
+@media (max-width: 700px) {
+  :root { --tab-h: calc(58px + env(safe-area-inset-bottom)); }
+  .shell, .shell.fill { grid-template-columns: minmax(0, 1fr); padding-bottom: var(--tab-h); box-sizing: border-box; }
+  .tabbar {
+    display: flex; position: fixed; left: 0; right: 0; bottom: 0; z-index: 30; height: var(--tab-h);
+    padding: 0 4px env(safe-area-inset-bottom); background: color-mix(in srgb, var(--r-menu) 94%, transparent);
+    border-top: 1px solid var(--r-line); -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px);
+    font: 500 11px/1.2 var(--r-font);
+  }
+  .tab {
+    position: relative; flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px;
+    border: 0; background: none; color: var(--r-muted); font: inherit; text-decoration: none; cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+  }
+  .tab span:not(.menu-badge) { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .tab svg { padding: 3px 14px; box-sizing: content-box; border-radius: 14px; transition: background 0.2s; }
+  .tab[aria-current="page"], .tab[aria-expanded="true"] { color: var(--r-ink); font-weight: 650; }
+  .tab[aria-current="page"] svg, .tab[aria-expanded="true"] svg { color: var(--r-accent); background: var(--r-pill); }
+  .tab:focus-visible { outline: 2px solid var(--r-accent); outline-offset: -2px; border-radius: 10px; }
+  .tab .menu-badge { position: absolute; top: 3px; left: calc(50% + 6px); min-width: 17px; padding: 0 5px; font-size: 10.5px; line-height: 17px; }
+
+  /* The whole menu, with names, as a sheet from the bottom. */
+  .menu, .menu.rail {
+    position: fixed; left: 0; right: 0; bottom: 0; top: auto; z-index: 40; width: auto; height: auto;
+    max-height: 85dvh; gap: 8px; padding: 22px 14px calc(14px + env(safe-area-inset-bottom));
+    border: 0; border-radius: 20px 20px 0 0; box-shadow: 0 -12px 40px rgba(10, 12, 40, 0.22);
+    transform: translateY(105%); visibility: hidden; transition: transform 0.3s var(--r-ease), visibility 0s 0.3s;
+  }
+  .menu::before { content: ""; position: absolute; top: 8px; left: 50%; width: 38px; height: 4px; margin-left: -19px; border-radius: 2px; background: var(--r-line); }
+  .menu, .menu.rail { flex-direction: column; overflow-y: auto; }
+  .menu-jalur { order: 1; }
+  .menu-panel { width: auto; padding: 0; overflow: visible; }
+  .menu-bahagian, .menu .menu-bahagian { display: block; animation: none; }
+  .menu-bahagian[hidden] { display: none !important; }
+  .menu-tajuk { margin: 14px 8px 4px; font-size: 11.5px; font-weight: 700; letter-spacing: 0.07em; text-transform: uppercase; color: var(--r-muted); }
+  .menu-jalur { width: auto; flex-direction: row; padding: 12px 0 0; background: none; border: 0; border-top: 1px solid var(--r-line); overflow: visible; }
+  .menu-logo, .menu-kumpulan { display: none; }
+  .menu-foot { flex-direction: row; width: 100%; margin: 0; }
+  .menu-user { flex: 1; min-width: 0; border-radius: 9px; padding: 6px 8px; }
+  .menu-user-nama { display: block; }
+  .menu.open { transform: none; visibility: visible; transition: transform 0.3s var(--r-ease); }
+  .menu-item { padding: 12px 10px; }
+  .menu-cawangan { margin: 0 4px; padding: 10px 28px 10px 12px; }
+  .menu-out { padding: 12px; }
+  .menu-latar { display: block; position: fixed; inset: 0; z-index: 35; background: rgba(10, 12, 40, 0.4); opacity: 0; pointer-events: none; transition: opacity 0.25s; }
+  .menu-latar.on { opacity: 1; pointer-events: auto; }
+
+  /* An open chat in Peti masuk takes the whole screen, like WhatsApp. */
+  body:has(.app.open) .tabbar { display: none; }
+  .shell:has(.app.open) { padding-bottom: 0; }
+}
+
+/* ---------- Touch screens: bigger targets, and text boxes iPhones don't zoom into ---------- */
+@media (pointer: coarse) {
+  input:not([type="checkbox"]):not([type="radio"]):not([type="range"]), textarea, select { font-size: 16px !important; }
+  .icon-btn, .bulat, .send, .menu-out { min-width: 40px; min-height: 40px; }
+  .btn.small, .filter, #v-bulan, #v-senarai, #toggle-mode { min-height: 38px; }
+}
+
+/* ---------- Motion: one entrance per view, and answers to what the person did ---------- */
+@keyframes r-masuk { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+.r-masuk { animation: r-masuk 0.32s var(--r-ease) both; }
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 0.01ms !important; animation-delay: 0s !important; transition-duration: 0.01ms !important; }
+}

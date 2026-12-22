@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html lang="ms">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <link rel="icon" type="image/png" href="favicon.png">
+  <title>Analisis chat · chatyclinic</title>
+  <link rel="stylesheet" href="rangka.css">
+  <link rel="stylesheet" href="akaun.css">
+  <link rel="stylesheet" href="analisis.css">
+  <script src="sesi.js" defer></script>
+  <script src="analisis.js" defer></script>
+</head>
+<body>
+  <div class="shell">
+    <nav class="menu" id="menu"></nav>
+    <main class="page">
+      <section class="view r-masuk">
+        <header class="head between">
+          <div>
+            <h1>Analisis chat</h1>
+            <p class="muted">Setiap minggu AI baca semua chat dan cari kenapa pesakit tak jadi tempah, apa yang kita kurang, dan apa nak buat.</p>
+          </div>
+        </header>
+
+        <div class="cetak-kepala" aria-hidden="true">
+          <img src="logo-mark.png" alt="" width="40" height="40">
+          <div>
+            <strong>chatyclinic</strong>
+            <span id="cetak-klinik">Analisis chat mingguan</span>
+          </div>
+        </div>
+        <section class="card" aria-labelledby="an-tajuk">
+          <div class="an-head">
+            <h2 id="an-tajuk">Analisis mingguan</h2>
+            <div class="an-run">
+              <select id="pilih" aria-label="Pilih minggu" hidden></select>
+              <button type="button" class="btn" id="cetak" hidden>Cetak</button>
+              <button type="button" class="btn primary" id="jana" hidden>Jana sekarang</button>
+            </div>
+          </div>
+          <p class="msg" id="msg" role="status" hidden></p>
+          <p class="muted" id="kosong" hidden>Belum ada analisis. Ia dibuat sendiri setiap minggu, atau tekan "Jana sekarang" untuk 7 hari lepas.</p>
+          <div id="laporan" hidden>
+            <p class="muted small" id="tempoh"></p>
+            <div class="tiles" id="metrik"></div>
+            <p class="ringkasan" id="ringkasan"></p>
+            <div class="an-grid">
+              <div>
+                <h3>Kenapa tak jadi tempah</h3>
+                <ol class="an-list" id="sebab"></ol>
+              </div>
+              <div>
+                <h3>Apa yang kita kurang</h3>
+                <ul class="an-list" id="kurang"></ul>
+              </div>
+            </div>
+            <h3>Tindakan minggu depan</h3>
+            <ol class="an-list" id="tindakan"></ol>
+            <p class="muted small" id="pelajaran"></p>
+            <div class="baiki">
+              <h3>Prompt penambahbaikan</h3>
+              <p class="muted small">Prompt ini dibuat daripada analisis di atas. Buka di Latih bot: ia cadangkan perubahan FAQ dan gaya balasan, dan tiada yang berubah sehingga anda tekan Guna.</p>
+              <textarea id="prompt-baiki" rows="8" readonly aria-label="Prompt penambahbaikan"></textarea>
+              <div class="baiki-alat">
+                <button type="button" class="btn" id="salin">Salin</button>
+                <a class="btn primary" id="ke-latih" href="latih.html#sembang">Buka di Latih bot</a>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <p class="cetak-kaki" id="cetak-kaki" aria-hidden="true"></p>
+        <section class="card eksport" aria-labelledby="ek-tajuk">
+          <h2 id="ek-tajuk">Eksport chat</h2>
+          <form class="ek-form" id="eksport">
+            <label>Dari <input type="date" name="dari" required></label>
+            <label>Hingga <input type="date" name="hingga" required></label>
+            <button type="submit" class="btn">Muat turun CSV</button>
+          </form>
+          <p class="muted small">Fail CSV boleh dibuka dalam Excel atau Google Sheets. Tiada nombor telefon, nama atau emel pesakit. Simpan fail ini dengan selamat.</p>
+        </section>
+      </section>
+    </main>
+  </div>
+</body>
+</html>

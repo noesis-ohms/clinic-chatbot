@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="ms">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <link rel="icon" type="image/png" href="favicon.png">
+  <title>Dashboard chatbot klinik · chatyclinic</title>
+  <link rel="stylesheet" href="rangka.css">
+  <link rel="stylesheet" href="dashboard.css">
+  <script src="sesi.js" defer></script>
+  <script src="dashboard.js" defer></script>
+</head>
+<body>
+  <div class="shell">
+  <nav class="menu" id="menu"></nav>
+  <main class="viz-root">
+    <header class="page-head">
+      <div>
+        <h1 id="view-title">Ringkasan</h1>
+        <p class="subtle" id="updated">Memuatkan…</p>
+      </div>
+      <div class="filters" role="radiogroup" aria-label="Julat masa" id="range"></div>
+    </header>
+
+    <p class="error-banner" id="load-error" hidden></p>
+
+    <div id="content">
+      <div class="view" data-view="ringkasan">
+      <section class="overview" aria-label="Ringkasan">
+        <div class="hero card">
+          <span class="label">Perbualan</span>
+          <span class="hero-value" id="hero-conversations">–</span>
+          <span class="subtle" id="hero-messages"></span>
+        </div>
+        <div class="tiles" id="tiles"></div>
+      </section>
+
+      <section class="card">
+        <div class="card-head">
+          <h2>Mesej sehari mengikut ejen</h2>
+          <ul class="legend" id="legend"></ul>
+        </div>
+        <div class="chart" id="daily-chart"></div>
+        <details class="table-view">
+          <summary>Lihat sebagai jadual</summary>
+          <div id="daily-table"></div>
+        </details>
+      </section>
+
+      <section class="card">
+        <h2>Prestasi ejen</h2>
+        <div id="agent-bars"></div>
+        <details class="table-view">
+          <summary>Lihat sebagai jadual</summary>
+          <div id="agent-table"></div>
+        </details>
+      </section>
+
+      </div>
+
+      <div class="view" data-view="tindakan" hidden>
+      <section class="card">
+        <div class="card-head">
+          <p class="subtle intro">Kecemasan, aduan, temujanji dan permintaan bercakap dengan staf. Tekan nombor telefon untuk buka chat, dan tandakan bila selesai. <span class="pending" id="pending"></span></p>
+          <div class="filters" role="radiogroup" aria-label="Tapis kes" id="kes-filter"></div>
+        </div>
+        <div id="flagged"></div>
+      </section>
+      </div>
+
+      <div class="view" data-view="soalan" hidden>
+      <section class="card">
+        <p class="subtle intro">Soalan pesakit yang bot tak dapat jawab daripada FAQ. <a href="latih.html" data-perlu="latih" hidden>Ajar bot di Latih bot</a></p>
+        <div id="gaps"></div>
+      </section>
+      </div>
+    </div>
+
+    <div class="tooltip" id="tooltip" role="status" hidden></div>
+  </main>
+  </div>
+</body>
+</html>

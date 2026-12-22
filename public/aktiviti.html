@@ -1,0 +1,94 @@
+<!DOCTYPE html>
+<html lang="ms">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <link rel="icon" type="image/png" href="favicon.png">
+  <title>Aktiviti latih bot · chatyclinic</title>
+  <link rel="stylesheet" href="rangka.css">
+  <link rel="stylesheet" href="akaun.css">
+  <link rel="stylesheet" href="aktiviti.css">
+  <script src="sesi.js" defer></script>
+  <script src="aktiviti.js" defer></script>
+</head>
+<body>
+  <div class="shell">
+    <nav class="menu" id="menu"></nav>
+    <main class="akt">
+      <header class="akt-alat">
+        <div class="akt-tajuk">
+          <h1>Aktiviti latih bot</h1>
+          <p class="muted" id="akt-julat">Siapa latih bot, bila, dan apa yang dimasukkan. Hanya anda (pemilik) nampak page ini.</p>
+        </div>
+        <label>Tempoh
+          <select id="hari">
+            <option value="7">7 hari</option>
+            <option value="30" selected>30 hari</option>
+            <option value="90">90 hari</option>
+            <option value="365">1 tahun</option>
+          </select>
+        </label>
+        <label id="tapis-label">Cawangan <select id="tapis"></select></label>
+        <button type="button" class="btn" id="cetak">Cetak</button>
+      </header>
+      <p class="msg" id="msg" role="status" hidden></p>
+
+      <section class="tiles" aria-label="Ringkasan">
+        <div class="tile"><span>Jumlah aktiviti</span><b id="t-jumlah">–</b><small id="t-sehari"></small></div>
+        <div class="tile"><span>Staf yang latih</span><b id="t-staf">–</b><small id="t-staf-info"></small></div>
+        <div class="tile"><span>Paling aktif</span><b id="t-juara">–</b><small id="t-juara-info"></small></div>
+        <div class="tile"><span>Hari paling sibuk</span><b id="t-sibuk">–</b><small id="t-sibuk-info"></small></div>
+      </section>
+
+      <section class="kad" aria-labelledby="carta-tajuk">
+        <div class="kad-head">
+          <h2 id="carta-tajuk">Aktiviti setiap hari</h2>
+          <span class="muted small" id="carta-info"></span>
+        </div>
+        <div class="carta" id="carta" role="img" aria-describedby="carta-info"></div>
+        <div class="carta-paksi" id="carta-paksi" aria-hidden="true"></div>
+        <div class="tip" id="tip" role="tooltip" hidden></div>
+      </section>
+
+      <section class="kad" aria-labelledby="staf-tajuk">
+        <div class="kad-head">
+          <h2 id="staf-tajuk">Siapa paling banyak latih</h2>
+          <span class="muted small">Tekan nama untuk lihat aktiviti dia sahaja</span>
+        </div>
+        <div class="jadual-wrap">
+          <table class="staf">
+            <thead>
+              <tr>
+                <th scope="col">Staf</th>
+                <th scope="col" class="nombor">Jumlah</th>
+                <th scope="col" class="nombor" title="Soalan kepada pembantu Latih bot">Tanya bot</th>
+                <th scope="col" class="nombor" title="Edit FAQ, gaya balasan, guna cadangan, pulihkan versi">Ubah FAQ / gaya</th>
+                <th scope="col" class="nombor">Harga</th>
+                <th scope="col" class="nombor" title="Tambah, lulus, tolak, ubah dan padam pelajaran">Otak</th>
+                <th scope="col" class="nombor" title="Baris baru dimasukkan ke FAQ dan gaya">Baris baru</th>
+                <th scope="col" class="nombor">Hari aktif</th>
+                <th scope="col">Terakhir</th>
+              </tr>
+            </thead>
+            <tbody id="staf-isi"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <section class="kad" aria-labelledby="log-tajuk">
+        <div class="kad-head">
+          <h2 id="log-tajuk">Apa yang dimasukkan</h2>
+          <span class="muted small" id="log-info"></span>
+        </div>
+        <div class="log-alat">
+          <input type="search" id="cari" placeholder="Cari dalam aktiviti" aria-label="Cari dalam aktiviti" autocomplete="off">
+          <select id="orang" aria-label="Staf"><option value="">Semua staf</option></select>
+          <select id="jenis" aria-label="Jenis aktiviti"><option value="">Semua jenis</option></select>
+        </div>
+        <ol class="log" id="log"></ol>
+        <button type="button" class="btn" id="lagi" hidden>Tunjuk lagi</button>
+      </section>
+    </main>
+  </div>
+</body>
+</html>

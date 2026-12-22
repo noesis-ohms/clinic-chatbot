@@ -1,0 +1,102 @@
+/* Log mesej: every WhatsApp message in and out. Colours and font from rangka.css and akaun.css. */
+.lm { --warn: #a35a00; width: 100%; max-width: 1120px; padding: 24px clamp(14px, 4vw, 40px) 56px; display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+@media (prefers-color-scheme: dark) { .lm { --warn: #e3a047; } }
+.lm-alat { display: flex; align-items: flex-end; gap: 12px; flex-wrap: wrap; }
+.lm-tajuk { margin-right: auto; min-width: 0; }
+.lm-alat label { width: auto; }
+.lm-alat select { width: auto; padding: 7px 10px; font-size: 14px; }
+
+.aliran { margin: 0; display: flex; flex-wrap: wrap; gap: 6px 18px; font-size: 14px; color: var(--muted); }
+.aliran b { color: var(--text); font-weight: 600; }
+.aliran .titik { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--ok); margin-right: 6px; vertical-align: 1px; }
+.aliran .titik.amaran { background: var(--danger); }
+
+.tiles { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 12px; }
+.tile {
+  font: inherit; color: inherit; text-align: left; cursor: pointer;
+  background: var(--surface); border: 1px solid var(--border); border-radius: 14px; padding: 14px 16px; display: flex; flex-direction: column; gap: 2px; min-width: 0;
+}
+.tile:hover { border-color: color-mix(in srgb, var(--text) 25%, transparent); }
+.tile[aria-pressed="true"] { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent) inset; }
+.tile span { font-size: 12.5px; color: var(--muted); }
+.tile b { font-size: 26px; font-weight: 700; letter-spacing: -0.02em; line-height: 1.2; font-variant-numeric: tabular-nums; }
+.tile small { font-size: 12.5px; color: var(--muted); }
+.tile.gagal.ada b { color: var(--danger); }
+.tile.disekat.ada b { color: var(--warn); }
+
+.kad { background: var(--surface); border: 1px solid var(--border); border-radius: 14px; padding: 16px 18px; min-width: 0; }
+.kad-head { display: flex; align-items: baseline; justify-content: space-between; gap: 6px 14px; flex-wrap: wrap; margin-bottom: 12px; }
+.kad-head h2 { margin: 0; }
+
+.sebab { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.sebab li { display: flex; align-items: center; gap: 10px; padding: 8px 0; border-bottom: 1px solid var(--border); font-size: 14px; }
+.sebab li:last-child { border-bottom: 0; }
+.sebab .bil { margin-left: auto; font-weight: 700; font-variant-numeric: tabular-nums; }
+.sebab .kod { color: var(--muted); font-size: 12.5px; }
+
+.lm-tapis { display: flex; gap: 8px 12px; flex-wrap: wrap; align-items: center; margin-bottom: 8px; }
+.cip { display: flex; gap: 6px; flex-wrap: wrap; }
+.cip button {
+  font: inherit; font-size: 13.5px; font-weight: 550; padding: 6px 12px; border-radius: 999px; cursor: pointer;
+  border: 1px solid var(--border); background: var(--surface); color: var(--text);
+}
+.cip button[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: #fff; }
+.lm-tapis input { flex: 1 1 200px; width: auto; padding: 7px 11px; font-size: 14px; }
+
+.jadual-wrap { overflow-x: auto; margin: 0 -4px; }
+.lm-jadual { width: 100%; border-collapse: collapse; font-size: 14px; }
+.lm-jadual th, .lm-jadual td { padding: 9px 8px; border-bottom: 1px solid var(--border); text-align: left; vertical-align: top; }
+.lm-jadual thead th { font-size: 12px; font-weight: 600; color: var(--muted); white-space: nowrap; }
+.lm-jadual tbody tr:last-child > * { border-bottom: 0; }
+.lm-jadual .masa { white-space: nowrap; font-variant-numeric: tabular-nums; color: var(--muted); }
+.lm-jadual .sebab-sel { color: var(--muted); font-size: 13px; max-width: 320px; }
+.lm-jadual a { color: var(--text); text-decoration: none; font-weight: 600; }
+.lm-jadual a:hover { color: var(--accent); text-decoration: underline; }
+.no { display: block; color: var(--muted); font-size: 12.5px; font-variant-numeric: tabular-nums; }
+.arah { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
+.arah svg { width: 15px; height: 15px; flex: none; }
+
+.pil { display: inline-flex; align-items: center; gap: 5px; padding: 2px 9px; border-radius: 999px; font-size: 12.5px; font-weight: 600; white-space: nowrap; background: var(--soft); color: var(--text); }
+.pil::before { font-size: 11px; }
+.pil.diterima::before { content: "↓"; }
+.pil.dihantar::before { content: "✓"; }
+.pil.sampai::before { content: "✓✓"; letter-spacing: -3px; margin-right: 3px; }
+.pil.dibaca { color: var(--accent); }
+.pil.dibaca::before { content: "✓✓"; letter-spacing: -3px; margin-right: 3px; }
+.pil.gagal { background: color-mix(in srgb, var(--danger) 12%, transparent); color: var(--danger); }
+.pil.gagal::before { content: "!"; font-weight: 800; }
+.pil.disekat { background: color-mix(in srgb, var(--warn) 14%, transparent); color: var(--warn); }
+.pil.disekat::before { content: "⊘"; }
+
+.kosong-teks { color: var(--muted); font-size: 14px; padding: 14px 4px; margin: 0; }
+#lagi { margin-top: 10px; }
+
+@media (max-width: 900px) {
+  .tiles { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+/* Phones: each message is a small card, not a table row. */
+@media (max-width: 640px) {
+  .tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .tile b { font-size: 22px; }
+  .tile:last-child { grid-column: 1 / -1; }
+  .lm-jadual thead { display: none; }
+  .lm-jadual, .lm-jadual tbody { display: block; }
+  .lm-jadual tr {
+    display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 10px; padding: 10px 2px; border-bottom: 1px solid var(--border);
+  }
+  .lm-jadual tbody tr:last-child { border-bottom: 0; }
+  .lm-jadual td { display: block; padding: 0; border: 0; }
+  .lm-jadual td.pesakit { grid-column: 1; grid-row: 1; }
+  .lm-jadual td.status { grid-column: 2; grid-row: 1; text-align: right; }
+  .lm-jadual td.masa { grid-column: 2; grid-row: 2; text-align: right; font-size: 12.5px; }
+  .lm-jadual td.arah-sel { grid-column: 1; grid-row: 2; font-size: 13px; color: var(--muted); }
+  .lm-jadual td.jenis, .lm-jadual td.oleh { display: none; }
+  .lm-jadual td.sebab-sel { grid-column: 1 / -1; max-width: none; }
+  .lm-jadual td.sebab-sel:empty { display: none; }
+}
+@media print {
+  .menu, .lm-alat button, .lm-alat select, .lm-tapis, #lagi { display: none !important; }
+  .kad, .tile { break-inside: avoid; }
+}
+.hp-sahaja { display: none; }
+@media (max-width: 640px) { .hp-sahaja { display: inline; } }

@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="ms">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <link rel="icon" type="image/png" href="favicon.png">
+  <title>Log masuk · chatyclinic</title>
+  <link rel="stylesheet" href="rangka.css">
+  <link rel="stylesheet" href="akaun.css">
+  <script src="login.js" defer></script>
+</head>
+<body>
+  <main class="center">
+    <p class="center-brand"><img src="logo-mark.png" width="34" height="34" alt="">chatyclinic</p>
+    <section class="card login">
+      <form id="masuk" hidden>
+        <div>
+          <h1>Log masuk</h1>
+          <p class="muted">Guna akaun anda sendiri. Belum ada akaun? Minta pautan jemputan daripada master admin.</p>
+        </div>
+        <label>Nama pengguna <input name="username" autocomplete="username" autocapitalize="none" required></label>
+        <label>Kata laluan <input name="password" type="password" autocomplete="current-password" required></label>
+        <p class="msg error" id="masuk-msg" role="alert" hidden></p>
+        <button type="submit" class="btn primary">Log masuk</button>
+      </form>
+
+      <form id="mula" hidden>
+        <div>
+          <h1>Cipta akaun master admin</h1>
+          <p class="muted">Kali pertama sahaja. Masukkan kata laluan dashboard lama, kemudian cipta akaun anda sendiri.</p>
+        </div>
+        <label>Kata laluan dashboard lama <input name="kataLaluanLama" type="password" autocomplete="off" required></label>
+        <label>Nama penuh <input name="nama" autocomplete="name" required></label>
+        <label>Nama pengguna (huruf kecil) <input name="username" autocomplete="username" autocapitalize="none" pattern="[a-z0-9._\-]{3,30}" required></label>
+        <label>Kata laluan baru (sekurang-kurangnya 8 aksara) <input name="password" type="password" autocomplete="new-password" minlength="8" required></label>
+        <label>Ulang kata laluan baru <input name="ulang" type="password" autocomplete="new-password" minlength="8" required></label>
+        <p class="msg error" id="mula-msg" role="alert" hidden></p>
+        <button type="submit" class="btn primary">Cipta akaun</button>
+      </form>
+    </section>
+  </main>
+</body>
+</html>
