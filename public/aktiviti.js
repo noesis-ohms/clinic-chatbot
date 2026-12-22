@@ -15,7 +15,7 @@
     harga: "Senarai harga", otak_tambah: "Tambah pelajaran", otak_lulus: "Lulus pelajaran", otak_tolak: "Tolak pelajaran",
     otak_ubah: "Ubah pelajaran", otak_padam: "Padam pelajaran", otak_cadang: "Minta cadangan",
   };
-  const KUMPULAN = { tanya: "tanya", guna: "kandungan", faq: "kandungan", gaya: "kandungan", pulih: "kandungan", harga: "harga" };
+  const KUMPULAN = { tanya: "tanya", guna: "kandungan", faq: "kandungan", gaya: "kandungan", pulih: "kandungan", harga: "harga", pakej: "kandungan", jualan: "kandungan" };
   const kumpulan = (j) => KUMPULAN[j] ?? "otak";
   const LANGKAH = 150;
   let data = null;

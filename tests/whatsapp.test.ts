@@ -253,3 +253,20 @@ test("someone on a WhatsApp username: their message comes in under Meta's user i
   assert.equal("to" in bodies[0]!, false);
   assert.equal(bodies[1]!.to, "60123456789");
 });
+
+test("after each reply the lead list is told; a follow-up joins the same conversation", async () => {
+  const jawab: { from: string; conversationId: string; perkhidmatan: unknown; status?: string }[] = [];
+  const sent: string[] = [];
+  const bot = new WhatsAppBot({
+    getReply: async () => ({ ...reply("RM80."), perkhidmatan: "vaksin" }),
+    send: async (_to, t) => { sent.push(t); },
+    log: () => undefined,
+    pseudonym: (from) => `p(${from})`,
+    onJawab: (from, info) => jawab.push({ from, conversationId: info.conversationId, perkhidmatan: info.reply.perkhidmatan, ...(info.status ? { status: info.status } : {}) }),
+  });
+  await bot.handle(text("w1", "Harga vaksin flu?"));
+  assert.deepEqual(jawab, [{ from: "60123456789", conversationId: jawab[0]!.conversationId, perkhidmatan: "vaksin" }]);
+  bot.noteSusulan("60123456789", "wa-lama", "Nak saya buatkan temujanji?");
+  await bot.handle(text("w2", "Ya"));
+  assert.equal(jawab[1]!.conversationId, "wa-lama");
+});

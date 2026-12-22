@@ -207,3 +207,19 @@ test("an unusable or Malay language name means a Malay reply", async () => {
   assert.equal(readBahasa("Bengali (romanized)"), "Bengali (romanized)");
   assert.equal(readBahasa("Tamil"), "Tamil");
 });
+
+test("the reply is tagged with what was asked, a known package, and a wish not to be contacted", async () => {
+  const { client, requests } = fakeClient(route("kak-nina"), json({
+    balasan: "Pakej saringan RM120.", maklumat_tiada: false, perlu_staf: false, tempahan: null, sebab_staf: null, susulan: null,
+    perkhidmatan: "pemeriksaan_kesihatan", pakej: "pkj-saringan-ab12", tak_mahu_dihubungi: false,
+  }));
+  const r = await answer({ client, team, faq: FAQ, question: "Ada pakej check up?", pakej: "<pakej_klinik>x</pakej_klinik>", pakejId: ["pkj-saringan-ab12"] });
+  assert.deepEqual([r.perkhidmatan, r.pakej, r.takMahuDihubungi], ["pemeriksaan_kesihatan", "pkj-saringan-ab12", false]);
+  assert.ok((requests[1]!.system as { text: string }[]).some((b) => b.text.includes("<pakej_klinik>")));
+  assert.ok(r.jejak!.ejen.bahan.includes("Pakej klinik"));
+
+  // A package id the clinic does not have, or a category outside the list, is dropped.
+  const lain = fakeClient(route("kak-liza"), json({ balasan: "Ok.", maklumat_tiada: false, perlu_staf: false, perkhidmatan: "spa", pakej: "pkj-reka", tak_mahu_dihubungi: true }));
+  const r2 = await answer({ client: lain.client, team, faq: FAQ, question: "Tak payah mesej saya lagi" });
+  assert.deepEqual([r2.perkhidmatan, r2.pakej, r2.takMahuDihubungi], [null, null, true]);
+});

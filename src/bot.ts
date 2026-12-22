@@ -1,6 +1,7 @@
 import type Anthropic from "@anthropic-ai/sdk";
 import { DEFAULT_AGENT_ID, findAgent, type AgentTeam } from "./agents.ts";
 import { costUsd } from "./stats.ts";
+import { PERKHIDMATAN, readPerkhidmatan, type Perkhidmatan } from "./jualan.ts";
 import { buildAgentPrompt, buildRouterPrompt, buildSharedPrompt, FALLBACK_REPLY } from "./prompt.ts";
 
 /** The model the bot uses unless CLAUDE_MODEL names another. Haiku 5.5 is the low-cost choice for FAQ answers. */
@@ -72,6 +73,14 @@ export interface BotReply {
   susulan?: Susulan | null;
   /** How the reply was made, step by step, for staff to see on the dashboard. */
   jejak?: Jejak;
+  /** What the patient asked about, for the sales numbers. */
+  perkhidmatan?: Perkhidmatan | null;
+  /** The id of a clinic package offered or talked about in this reply. */
+  pakej?: string | null;
+  /** The patient said they do not want to be contacted again. */
+  takMahuDihubungi?: boolean;
+  /** The patient's language, as the router read it. */
+  bahasa?: string;
 }
 
 /** The steps behind one reply: who picked the agent and why, what the agent read, what was decided. */
@@ -122,6 +131,10 @@ export interface AnswerInput {
   onLangkah?: (langkah: Langkah) => void;
   /** A picture the patient sent with this message (base64), shown to the router and the agent. */
   gambar?: GambarInput;
+  /** The branch's active packages (src/pakej.ts notaPakej), as prompt text. */
+  pakej?: string;
+  /** Ids of those packages: a `pakej` the model names outside them is dropped. */
+  pakejId?: readonly string[];
 }
 
 export interface GambarInput {
@@ -186,12 +199,15 @@ const ANSWER_SCHEMA = {
         },
       ],
     },
+    perkhidmatan: { anyOf: [{ type: "null" }, { type: "string", enum: Object.keys(PERKHIDMATAN) }] },
+    pakej: { anyOf: [{ type: "null" }, { type: "string" }] },
+    tak_mahu_dihubungi: { type: "boolean" },
   },
-  required: ["balasan", "maklumat_tiada", "perlu_staf", "tempahan", "sebab_staf", "susulan"],
+  required: ["balasan", "maklumat_tiada", "perlu_staf", "tempahan", "sebab_staf", "susulan", "perkhidmatan", "pakej", "tak_mahu_dihubungi"],
   additionalProperties: false,
 };
 
-export async function answer({ client, team, faq, question, history = [], model = DEFAULT_MODEL, booking, otak = "", gaya = "", jadual = "", onLangkah, gambar }: AnswerInput): Promise<BotReply> {
+export async function answer({ client, team, faq, question, history = [], model = DEFAULT_MODEL, booking, otak = "", gaya = "", jadual = "", onLangkah, gambar, pakej = "", pakejId = [] }: AnswerInput): Promise<BotReply> {
   const recent = recentHistory(history);
   const mula = Date.now();
   onLangkah?.({ tahap: "penyambut" });
@@ -214,6 +230,7 @@ export async function answer({ client, team, faq, question, history = [], model 
       { type: "text", text: buildAgentPrompt(agent), cache_control: { type: "ephemeral" } },
       { type: "text", text: bookingNote(booking) },
       ...(jadual ? [{ type: "text" as const, text: jadual }] : []),
+      ...(pakej ? [{ type: "text" as const, text: pakej }] : []),
       // Last, so it wins over the Malay instructions, FAQ and earlier Malay replies.
       { type: "text", text: languageNote(route.bahasa) },
     ],
@@ -231,7 +248,7 @@ export async function answer({ client, team, faq, question, history = [], model 
       id: agent.id, nama: agent.nama, peranan: agent.peranan, ms: Date.now() - lepasPenyambut,
       bahan: [
         `Bahasa: ${route.bahasa}`,
-        ...(gambar ? ["Gambar pesakit"] : []), "Peraturan bersama", "FAQ", ...(gaya ? ["Gaya balasan"] : []), ...(otak ? ["Otak bot"] : []), ...(jadual ? ["Jadual doktor"] : []),
+        ...(gambar ? ["Gambar pesakit"] : []), "Peraturan bersama", "FAQ", ...(gaya ? ["Gaya balasan"] : []), ...(otak ? ["Otak bot"] : []), ...(jadual ? ["Jadual doktor"] : []), ...(pakej ? ["Pakej klinik"] : []),
         booking ? "Tempahan dibuka" : "Tempahan ditutup", `${recent.length} mesej sebelum ini`,
       ],
     },
@@ -248,7 +265,12 @@ export async function answer({ client, team, faq, question, history = [], model 
   const perluStaf = parsed?.perlu_staf === true;
   const sebabStaf = perluStaf ? readSebab(parsed?.sebab_staf) : null;
   const susulan = readSusulan(parsed?.susulan);
+  const pakejDisebut = typeof parsed?.pakej === "string" && pakejId.includes(parsed.pakej) ? parsed.pakej : null;
   return {
+    perkhidmatan: readPerkhidmatan(parsed?.perkhidmatan),
+    pakej: pakejDisebut,
+    takMahuDihubungi: parsed?.tak_mahu_dihubungi === true,
+    bahasa: route.bahasa,
     jejak: jejak({ perluStaf, sebabStaf, maklumatTiada: parsed?.maklumat_tiada === true, tempahan: null, susulan: Boolean(susulan), ditolak: false }),
     reply,
     tempahan: booking && agent.id === BOOKING_AGENT_ID ? readTempahan(parsed?.tempahan) : null,

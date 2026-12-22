@@ -8,7 +8,12 @@ import { smtpMailer, staffEmail, type StaffCase } from "./emel.ts";
 import { appointmentUpdateText, bookingContext, bookingReply, fatihBooker, readAppointmentUpdate, validBookingDate, type AppointmentUpdate, type BookingStatus } from "./fatih.ts";
 import { kandunganPaths, kandunganReader } from "./kandungan.ts";
 import { notaRoster, rosterReader } from "./roster.ts";
-import { appendRecord, DEFAULT_LOG_PATH, type ChatRecord } from "./log.ts";
+import { appendRecord, DEFAULT_LOG_PATH, readRecords, type ChatRecord } from "./log.ts";
+import { bacaPakej, bacaTetapanJualan, notaPakej, pakejAktif, pakejPath, tetapanJualanPath } from "./pakej.ts";
+import { bacaProspek, perluSusul, prospekPath, ringkasSusulan, SenaraiProspek, tulisSusulan } from "./susul.ts";
+import { ringkasJualan } from "./jualan.ts";
+import { emelJualan, masaHantarLaporan, tandaLaporanDihantar } from "./laporan-jualan.ts";
+import { loadAnalisis } from "./analisis.ts";
 import { createInboxServer, DEFAULT_INBOX_PATH, Inbox } from "./inbox.ts";
 import { DEFAULT_OTAK_PATH, otakReader } from "./otak.ts";
 import { FALLBACK_REPLY } from "./prompt.ts";
@@ -182,6 +187,8 @@ export interface WhatsAppBotOptions {
   nota?: (waId: string, status: "gagal" | "disekat", sebab: string) => void;
   /** True while staff have taken a chat over: the bot then reads along but does not answer. */
   paused?: (from: string) => boolean;
+  /** After each reply: for following up leads (src/susul.ts). */
+  onJawab?: (from: string, info: { conversationId: string; reply: Omit<BotReply, "tempahan" | "jejak">; status?: BookingStatus }) => void;
   now?: () => number;
 }
 
@@ -238,6 +245,14 @@ export class WhatsAppBot {
   /** Staff answered this number from the dashboard: the bot keeps it in the history for when it answers again. */
   noteStaffReply(from: string, text: string): void {
     const chat = this.chatFor(from);
+    chat.history.push({ role: "assistant", text });
+    chat.history.splice(0, Math.max(0, chat.history.length - MAX_HISTORY));
+  }
+
+  /** The bot followed up this number by itself: the message joins the history, and a reply soon after stays in the same conversation. */
+  noteSusulan(from: string, conversationId: string, text: string): void {
+    const chat = this.chatFor(from);
+    chat.conversationId = conversationId;
     chat.history.push({ role: "assistant", text });
     chat.history.splice(0, Math.max(0, chat.history.length - MAX_HISTORY));
   }
@@ -338,6 +353,11 @@ export class WhatsAppBot {
         ...base, ...result, ...(status ? { tempahan: status } : {}), latencyMs: this.now() - now,
         ...(needsStaff || result.susulan ? { telefon: message.from } : {}),
       });
+      try {
+        this.options.onJawab?.(message.from, { conversationId: chat.conversationId, reply: result, ...(status ? { status } : {}) });
+      } catch (error) {
+        console.error(`Lead list not updated: ${error instanceof Error ? error.message : error}`);
+      }
       await this.followUp(chat, message, result, now);
     } catch (error) {
       this.options.langkah?.(message.from, null);
@@ -615,6 +635,7 @@ if (import.meta.main) {
     };
   type Cabang = {
     cawangan: Cawangan; inbox: Inbox; bot: WhatsAppBot; media: MediaStore; messenger: Messenger;
+    prospek: SenaraiProspek; dataDir: string; log: string;
     sendRaw: (to: string, text: string) => Promise<string | undefined>;
     send: (to: string, text: string, jejak?: Jejak) => Promise<void>;
     sendTemplate?: (to: string, params: string[]) => Promise<void>;
@@ -659,6 +680,9 @@ if (import.meta.main) {
     const readFaq = kandunganReader(tempat.faq);
     const readRoster = rosterReader(tempat.roster);
     const readOtak = otakReader(tempat.otak);
+    // Leads, for the follow-up (src/susul.ts), and the branch's packages (src/pakej.ts).
+    const prospek = ada?.prospek ?? new SenaraiProspek(prospekPath(tempat.data));
+    const bacaPakejCawangan = () => bacaPakej(pakejPath(tempat.data));
     // Booking through the chat is open only when Fatih is set up and the branch has its Fatih number.
     const book = fatihReady && cawangan.fatihBranchId
       ? fatihBooker({ baseUrl: process.env.FATIH_URL!, token: process.env.FATIH_TOKEN!, branchId: cawangan.fatihBranchId })
@@ -669,6 +693,17 @@ if (import.meta.main) {
       getReply: (question, history, onLangkah, gambar) => answer({ onLangkah, gambar,
         client, team, faq: readFaq(), gaya: readGaya(), question, history, model, booking: book ? bookingContext() : undefined, otak: readOtak(),
         jadual: notaRoster(readRoster(), new Date(), 14, cawangan.nama),
+        ...(() => { const p = bacaPakejCawangan(); return { pakej: notaPakej(p), pakejId: pakejAktif(p).map((x) => x.id) }; })(),
+      }),
+      onJawab: (from, { conversationId, reply, status }) => prospek.kemas(from, {
+        conversationId,
+        perkhidmatan: reply.perkhidmatan ?? null,
+        pakej: reply.pakej ?? null,
+        prospek: Boolean(reply.perkhidmatan || reply.pakej || reply.agentId === "en-razak" || reply.agentId === "kak-nina"),
+        tempah: status === "requested" || status === "already_waiting" || status === "duplicate",
+        perluStaf: reply.perluStaf || reply.kecemasan || status === "staff_followup" || status === "error" || status === "no_phone",
+        tolak: reply.takMahuDihubungi === true,
+        ...(reply.bahasa ? { bahasa: reply.bahasa } : {}),
       }),
       // Fatih books under a phone number: someone on a username is booked by staff in the chat.
       book: book ? (from, id, t) => (adaNombor(from) ? book(from, id, t) : Promise.resolve<BookingStatus>("no_phone")) : undefined,
@@ -685,7 +720,7 @@ if (import.meta.main) {
       pelekat: dicatat(id, "sticker", "staf", graph.pelekat),
       reaksi: dicatat(id, "reaction", "staf", graph.reaksi),
     };
-    const baru: Cabang = { cawangan, inbox, bot, media, messenger, sendRaw, send, sendTemplate };
+    const baru: Cabang = { cawangan, inbox, bot, media, messenger, sendRaw, send, sendTemplate, prospek, dataDir: tempat.data, log: tempat.log };
     cabang.set(id, baru);
     return baru;
   };
@@ -760,6 +795,78 @@ if (import.meta.main) {
         void c.bot.handle(m);
       });
   };
+  // Following up leads who went quiet (off until staff turn it on, per branch, on the Jualan page). Every 10 minutes.
+  const susulSemua = async () => {
+    for (const cw of senaraiCawangan()) {
+      if (!cw.waPhoneId) continue;
+      const tetapan = bacaTetapanJualan(tetapanJualanPath(laluan(cw.id, values.data, ".", { log: values.log, otak: values.otak, inbox: values.inbox }).data));
+      if (!tetapan.susulanAktif) continue;
+      const c = cabangFor(cw.id);
+      if (!c) continue;
+      const now = Date.now();
+      let dibuat = 0;
+      for (const [telefon, p] of Object.entries(c.prospek.semua())) {
+        if (dibuat >= 20) break;
+        const stafTerlibat = c.inbox.staffActive(telefon) || c.inbox.adaStaf(telefon, Date.parse(p.akhirPesakit) - 24 * 3_600_000);
+        if (!perluSusul(p, tetapan, now, stafTerlibat)) continue;
+        dibuat++;
+        const mula = Date.now();
+        try {
+          const sejarah = (c.inbox.get(telefon)?.mesej ?? []).filter((m) => m.teks).map((m) => ({ dari: m.dari, teks: m.teks }));
+          const t = await tulisSusulan({ client, model, bahasa: p.bahasa, perkhidmatan: p.perkhidmatan, sejarah });
+          if (t.hantar) {
+            await c.send(telefon, t.mesej);
+            c.bot.noteSusulan(telefon, p.conversationId, t.mesej);
+          }
+          c.prospek.tanda(telefon, t.hantar);
+          appendRecord(c.log, {
+            ts: new Date().toISOString(), conversationId: p.conversationId, channel: "whatsapp", agentId: "susulan", question: "", reply: t.hantar ? t.mesej : "",
+            kecemasan: false, maklumatTiada: false, perluStaf: false, refusal: false, fallbackUsed: false, latencyMs: Date.now() - mula,
+            model, usage: t.usage, susulanAuto: true, ...(p.perkhidmatan ? { perkhidmatan: p.perkhidmatan } : {}),
+          });
+        } catch (error) {
+          // Not tried again for this lead: a failed send is in the message log.
+          c.prospek.tanda(telefon, false);
+          console.error(`Lead follow-up not sent: ${error instanceof Error ? error.message : error}`);
+        }
+      }
+    }
+  };
+  // The weekly sales e-mail, Monday morning, to the address set on the Jualan page (needs SMTP, as staff e-mails).
+  const laporanMingguan = () => {
+    const user = process.env.SMTP_USER;
+    const pass = process.env.SMTP_PASS;
+    if (!user || !pass) return;
+    for (const cw of senaraiCawangan()) {
+      const l = laluan(cw.id, values.data, ".", { log: values.log, otak: values.otak, inbox: values.inbox });
+      const tetapan = bacaTetapanJualan(tetapanJualanPath(l.data));
+      if (!tetapan.laporanEmel || !masaHantarLaporan(l.data)) continue;
+      const now = new Date();
+      const r = ringkasJualan(readRecords(l.log), 7, new Date(now.getTime() - 86_400_000));
+      const susul = ringkasSusulan(bacaProspek(prospekPath(l.data)), now.getTime() - 7 * 86_400_000, tetapan);
+      const analisis = loadAnalisis(`${l.data}/analisis.json`)[0] ?? null;
+      const segar = analisis && now.getTime() - Date.parse(analisis.dibuat) < 8 * 86_400_000 ? analisis : null;
+      const { subject, text } = emelJualan({
+        cawangan: cw.nama, r, susul, analisis: segar, url: process.env.DASHBOARD_HOST ? `https://${process.env.DASHBOARD_HOST}/dashboard/` : undefined,
+      });
+      tandaLaporanDihantar(l.data, now);
+      smtpMailer({
+        host: process.env.SMTP_HOST || "smtp.gmail.com", port: Number(process.env.SMTP_PORT || 465), user, pass,
+        from: `chatyclinic <${user}>`, to: tetapan.laporanEmel,
+      })(subject, text)
+        .then(() => console.log(`Weekly sales e-mail (${cw.nama}): sent`))
+        .catch((error) => console.error(`Weekly sales e-mail not sent: ${error instanceof Error ? error.message : error}`));
+    }
+  };
+  setInterval(laporanMingguan, 30 * 60 * 1000).unref();
+  let susulBerjalan = false;
+  setInterval(() => {
+    if (susulBerjalan) return;
+    susulBerjalan = true;
+    susulSemua().catch((error) => console.error(`Lead follow-up run failed: ${error instanceof Error ? error.message : error}`))
+      .finally(() => { susulBerjalan = false; });
+  }, 10 * 60 * 1000).unref();
+
   // Pictures are kept 7 days: cleared hourly.
   // The message log keeps 30 days.
   const buangGambar = () => { for (const c of cabang.values()) c.media.buangLama(); jurnal.pangkas(); };

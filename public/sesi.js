@@ -48,6 +48,7 @@
     lagi: ["M4 7h16", "M4 12h16", "M4 17h16"],
     aktiviti: ["M4 19.5h16", "M7 16v-3.5", "M11 16V8.5", "M15 16v-5", "M19 16V5.5", "M17.2 3.6 19 5.5l1.8-1.9"],
     storan: ["M5 6c0-1.4 3.1-2.5 7-2.5s7 1.1 7 2.5-3.1 2.5-7 2.5S5 7.4 5 6z", "M5 6v12c0 1.4 3.1 2.5 7 2.5s7-1.1 7-2.5V6", "M5 12c0 1.4 3.1 2.5 7 2.5s7-1.1 7-2.5"],
+    jualan: ["M3.5 17.5l5.5-5.5 4 4 7.5-7.5", "M15 8.5h5.5V14"],
     log: ["M4 7.5h12", "M13 4.5l3 3-3 3", "M20 16.5H8", "M11 13.5l-3 3 3 3"],
     cawangan: ["M4 20.5h16", "M6 20.5V8.5l6-4 6 4v12", "M10 20.5v-4.5h4v4.5", "M9.5 11h.01", "M14.5 11h.01"],
   };
@@ -83,6 +84,7 @@
     null,
     { id: "peti", label: "Peti masuk", href: "peti-masuk.html", active: () => page === "peti-masuk.html" },
     { id: "jadual", label: "Jadual doktor", href: "jadual.html", active: () => page === "jadual.html" },
+    { id: "jualan", label: "Jualan", href: "jualan.html", active: () => page === "jualan.html", perlu: "bolehLatih" },
     { id: "latih", label: "Latih bot", href: "latih.html", active: () => page === "latih.html", perlu: "bolehLatih" },
     { id: "analisis", label: "Analisis chat", href: "analisis.html", active: () => page === "analisis.html", perlu: "bolehLatih" },
     { id: "log", label: "Log mesej", href: "log-mesej.html", active: () => page === "log-mesej.html", perlu: "bolehLatih" },

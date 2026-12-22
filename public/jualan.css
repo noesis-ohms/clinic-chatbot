@@ -1,0 +1,83 @@
+/* Jualan: leads, bookings, packages and follow-ups. Colours and font from rangka.css and akaun.css. */
+.ju { width: 100%; max-width: 1080px; padding: 24px clamp(14px, 4vw, 40px) 56px; display: flex; flex-direction: column; gap: 16px; min-width: 0;
+  --prospek: color-mix(in srgb, var(--accent) 28%, var(--surface)); --tempah: var(--accent); }
+.ju-alat { display: flex; align-items: flex-end; gap: 12px; flex-wrap: wrap; }
+.ju-alat label { width: auto; }
+.ju-tajuk { margin-right: auto; min-width: 0; }
+
+.tiles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+.tile { background: var(--surface); border: 1px solid var(--border); border-radius: 14px; padding: 14px 16px; display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.tile span { font-size: 12.5px; color: var(--muted); }
+.tile b { font-size: 26px; font-weight: 700; letter-spacing: -0.02em; line-height: 1.2; font-variant-numeric: tabular-nums; }
+.tile small { font-size: 12.5px; color: var(--muted); }
+.tile.ok b { color: var(--ok); }
+
+.kad { background: var(--surface); border: 1px solid var(--border); border-radius: 14px; padding: 16px 18px; min-width: 0; }
+.kad-head { display: flex; align-items: center; justify-content: space-between; gap: 6px 14px; flex-wrap: wrap; margin-bottom: 10px; }
+.kad-head h2 { margin: 0; }
+.kad > .muted.small { margin-bottom: 10px; }
+.dua { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px; }
+.kosong { padding: 8px 0; }
+
+.petunjuk { list-style: none; margin: 0; padding: 0; display: flex; gap: 14px; font-size: 13px; color: var(--muted); }
+.petunjuk li { display: inline-flex; align-items: center; gap: 6px; }
+.petunjuk i { width: 10px; height: 10px; border-radius: 3px; }
+.w-prospek { background: var(--prospek); }
+.w-tempah { background: var(--tempah); }
+
+/* Bars: one column per day or hour. Prospek behind, bookings in front, from the baseline. */
+.carta { position: relative; height: 150px; display: flex; align-items: flex-end; gap: 2px; border-bottom: 1px solid var(--border); }
+.carta.kecil { height: 96px; }
+.carta .lajur { position: relative; flex: 1; height: 100%; display: flex; align-items: flex-end; min-width: 2px; cursor: default; }
+.carta .lajur:hover::after, .carta .lajur:focus-visible::after { content: ""; position: absolute; inset: 0; background: color-mix(in srgb, var(--text) 5%, transparent); border-radius: 4px; }
+.carta .bar { position: absolute; left: 0; right: 0; bottom: 0; border-radius: 4px 4px 0 0; background: var(--prospek); }
+.carta .bar.tempah { background: var(--tempah); }
+.carta-paksi { display: flex; justify-content: space-between; font-size: 11.5px; color: var(--muted); margin-top: 4px; font-variant-numeric: tabular-nums; }
+.tip { position: fixed; z-index: 30; pointer-events: none; background: var(--text); color: var(--surface); font-size: 12.5px; padding: 6px 9px; border-radius: 8px; white-space: nowrap; transform: translate(-50%, calc(-100% - 8px)); }
+.hari-minggu { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; margin-top: 14px; }
+.hari-minggu div { text-align: center; font-size: 12px; color: var(--muted); }
+.hari-minggu b { display: block; height: 28px; border-radius: 6px; margin-bottom: 3px; background: color-mix(in srgb, var(--accent) var(--k, 0%), var(--soft)); }
+
+.jadual { width: 100%; border-collapse: collapse; font-size: 14px; }
+.jadual th { text-align: left; font-size: 12.5px; font-weight: 600; color: var(--muted); padding: 0 8px 8px 0; border-bottom: 1px solid var(--border); }
+.jadual td { padding: 9px 8px 9px 0; border-bottom: 1px solid var(--border); vertical-align: middle; }
+.jadual tr:last-child td { border-bottom: 0; }
+.jadual .n { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.jadual .meter { height: 6px; border-radius: 6px; background: var(--soft); margin-top: 5px; overflow: hidden; position: relative; }
+.jadual .meter span { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 6px; background: var(--prospek); }
+.jadual .meter span.tempah { background: var(--tempah); }
+
+.pakej, .terlepas { list-style: none; margin: 0; padding: 0; }
+.pakej li { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 4px 14px; align-items: center; padding: 12px 0; border-bottom: 1px solid var(--border); }
+.pakej li:last-child { border-bottom: 0; }
+.pakej .nama { font-weight: 650; }
+.pakej .isi { color: var(--muted); font-size: 13px; }
+.pakej .harga { font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.pakej .statistik { grid-column: 1 / -1; display: flex; gap: 8px 14px; flex-wrap: wrap; font-size: 12.5px; color: var(--muted); }
+.pil { display: inline-flex; align-items: center; padding: 2px 9px; border-radius: 999px; font-size: 12.5px; font-weight: 600; white-space: nowrap; background: var(--soft); color: var(--muted); }
+.pil.on { background: color-mix(in srgb, var(--ok) 12%, transparent); color: var(--ok); }
+.terlepas li { padding: 9px 0; border-bottom: 1px solid var(--border); font-size: 14px; }
+.terlepas li:last-child { border-bottom: 0; }
+.terlepas small { display: block; color: var(--muted); font-size: 12px; margin-bottom: 2px; }
+
+.tetapan { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 16px; align-items: end; }
+.tetapan .suis, .tetapan > div, #emel-label { grid-column: 1 / -1; }
+.suis { flex-direction: row !important; align-items: center; gap: 9px !important; font-size: 14.5px !important; color: var(--text) !important; }
+.suis input { width: 18px; height: 18px; margin: 0; accent-color: var(--accent); }
+textarea { font: inherit; font-size: 15px; color: var(--text); background: var(--surface); border: 1px solid var(--border); border-radius: 9px; padding: 9px 11px; width: 100%; resize: vertical; }
+
+dialog { border: 1px solid var(--border); border-radius: 16px; padding: 0; background: var(--surface); color: var(--text); width: min(480px, calc(100vw - 28px)); }
+dialog::backdrop { background: rgba(17, 26, 58, 0.35); }
+.dlg { padding: 20px; }
+.dlg h2 { margin: 0; }
+.dlg-butang { display: flex; gap: 8px; align-items: center; }
+.dlg-butang .ruang { flex: 1; }
+
+@media (max-width: 860px) {
+  .tiles { grid-template-columns: 1fr 1fr; }
+  .dua { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 560px) {
+  .tetapan { grid-template-columns: minmax(0, 1fr); }
+  .carta { height: 120px; }
+}

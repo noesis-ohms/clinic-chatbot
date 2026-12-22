@@ -135,6 +135,6 @@ export function computeStats(records: readonly ChatRecord[], agents: Agent[], ra
           susulan: followUps.get(conversationId) ?? null,
         };
       }),
-    recent: newestFirst.slice(0, LIST_LIMIT).map(({ ts, conversationId, agentId, question, reply, error }) => ({ ts, conversationId, agentId, question, reply, error })),
+    recent: newestFirst.filter((r) => !(r.susulanAuto && !r.reply)).slice(0, LIST_LIMIT).map(({ ts, conversationId, agentId, question, reply, error }) => ({ ts, conversationId, agentId, question, reply, error })),
   };
 }

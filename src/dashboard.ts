@@ -22,6 +22,9 @@ import { bulanAda, CAJ_LALAI, laporanBulan, SERVER_LALAI } from "./laporan.ts";
 import { bacaAktiviti, bezaBaris, catatAktiviti, ringkasAktiviti, type JenisAktiviti } from "./aktiviti.ts";
 import { bacaLogMesej, ringkasLogMesej } from "./logmesej.ts";
 import { arkibkan, semakStoran, type LaporanStoran } from "./storan.ts";
+import { ringkasJualan } from "./jualan.ts";
+import { bacaPakej, bacaTetapanJualan, bersihPakej, bersihTetapan, MAKS_PAKEJ, pakejPath, simpanPakej, simpanTetapanJualan, tetapanJualanPath } from "./pakej.ts";
+import { bacaProspek, prospekPath, ringkasSusulan } from "./susul.ts";
 import { ambilKadar, KADAR_SETIAP_MS, loadKadar, saveKadar } from "./kadar.ts";
 import { bacaExcelRoster, gabung, loadRoster, saveRoster, segerakKlinikOS, tarikhMalaysia, type KlinikOSOptions } from "./roster.ts";
 import { computeStats, RANGES, type RangeKey } from "./stats.ts";
@@ -60,6 +63,9 @@ const STATIC_FILES: Record<string, { file: string; type: string }> = {
   "/aktiviti.html": { file: "aktiviti.html", type: "text/html; charset=utf-8" },
   "/log-mesej.html": { file: "log-mesej.html", type: "text/html; charset=utf-8" },
   "/storan.html": { file: "storan.html", type: "text/html; charset=utf-8" },
+  "/jualan.html": { file: "jualan.html", type: "text/html; charset=utf-8" },
+  "/jualan.css": { file: "jualan.css", type: "text/css; charset=utf-8" },
+  "/jualan.js": { file: "jualan.js", type: "text/javascript; charset=utf-8" },
   "/storan.css": { file: "storan.css", type: "text/css; charset=utf-8" },
   "/storan.js": { file: "storan.js", type: "text/javascript; charset=utf-8" },
   "/log-mesej.css": { file: "log-mesej.css", type: "text/css; charset=utf-8" },
@@ -401,11 +407,11 @@ export function createDashboardServer({
       if (session.renew) res.setHeader("Set-Cookie", sessionCookie(makeSession(key, user), secure));
     }
     const needs = (perkara: "latih" | "akaun") => !boleh(user.peranan, perkara);
-    if (["/api/otak", "/api/kandungan", "/api/harga", "/api/latih", "/api/analisis", "/api/eksport", "/api/log-mesej"].some((p) => url.pathname.startsWith(p)) && needs("latih")) {
+    if (["/api/otak", "/api/kandungan", "/api/harga", "/api/latih", "/api/analisis", "/api/eksport", "/api/log-mesej", "/api/jualan"].some((p) => url.pathname.startsWith(p)) && needs("latih")) {
       return sendJson(res, 403, { ralat: "Peranan anda tidak dibenarkan mengubah bot." });
     }
     if (url.pathname.startsWith("/api/pengguna") && needs("akaun")) return sendJson(res, 403, { ralat: "Hanya master admin boleh urus akaun." });
-    if ((url.pathname === "/latih.html" || url.pathname === "/analisis.html" || url.pathname === "/log-mesej.html") && needs("latih")) {
+    if ((url.pathname === "/latih.html" || url.pathname === "/analisis.html" || url.pathname === "/log-mesej.html" || url.pathname === "/jualan.html") && needs("latih")) {
       res.writeHead(302, { ...SECURITY_HEADERS, Location: "./" }).end();
       return;
     }
@@ -785,6 +791,39 @@ export function createDashboardServer({
       else if (teksItem(selepas) !== teksLama) catat("otak_ubah", teksItem(selepas));
       return sendJson(res, 200, selepas);
     }
+    if (url.pathname === "/api/jualan/pakej" && req.method === "POST") {
+      if (!fromDashboard(req)) return sendJson(res, 403, { ralat: "Ditolak." });
+      const body = await readJson(req);
+      const path = pakejPath(cab.laluan.data);
+      const senarai = bacaPakej(path);
+      if (typeof body?.padam === "string") {
+        const ada = senarai.find((p) => p.id === body.padam);
+        if (!ada) return sendJson(res, 404, { ralat: "Pakej tiada." });
+        simpanPakej(path, senarai.filter((p) => p.id !== body.padam));
+        catat("pakej", `Padam: ${ada.nama}`);
+        return sendJson(res, 200, { pakej: bacaPakej(path) });
+      }
+      const kiriman = (body?.pakej ?? null) as { id?: unknown } | null;
+      const id = typeof kiriman?.id === "string" && senarai.some((p) => p.id === kiriman.id) ? kiriman.id : undefined;
+      const pakej = bersihPakej(kiriman, id);
+      if (!pakej) return sendJson(res, 400, { ralat: "Isi nama dan harga pakej." });
+      if (!id && senarai.length >= MAKS_PAKEJ) return sendJson(res, 400, { ralat: `Paling banyak ${MAKS_PAKEJ} pakej.` });
+      simpanPakej(path, id ? senarai.map((p) => (p.id === id ? pakej : p)) : [...senarai, pakej]);
+      catat("pakej", `${id ? "Ubah" : "Tambah"}: ${pakej.nama} RM${pakej.harga}${pakej.aktif ? "" : " (tutup)"}`);
+      return sendJson(res, id ? 200 : 201, { pakej: bacaPakej(path) });
+    }
+    if (url.pathname === "/api/jualan/tetapan" && req.method === "POST") {
+      if (!fromDashboard(req)) return sendJson(res, 403, { ralat: "Ditolak." });
+      const body = await readJson(req);
+      if (!body) return sendJson(res, 400, { ralat: "Data tidak sah." });
+      const path = tetapanJualanPath(cab.laluan.data);
+      const lama = bacaTetapanJualan(path);
+      const baru = bersihTetapan({ ...body, laporanEmel: pemilik && typeof body.laporanEmel === "string" ? body.laporanEmel : lama.laporanEmel }, lama);
+      simpanTetapanJualan(path, baru);
+      catat("jualan", `Susulan bot ${baru.susulanAktif ? `hidup (${baru.susulanSelepasJam} jam)` : "tutup"}${pemilik && baru.laporanEmel !== lama.laporanEmel ? "; emel laporan ditukar" : ""}`);
+      return sendJson(res, 200, pemilik ? baru : { ...baru, laporanEmel: baru.laporanEmel ? "(ditetapkan oleh pemilik)" : "" });
+    }
+
     // ---------- Storan & database: the software owner only ----------
     if ((url.pathname === "/storan.html" || url.pathname.startsWith("/api/storan")) && !pemilik) {
       if (url.pathname.startsWith("/api/storan")) return sendJson(res, 403, { ralat: "Hanya pemilik boleh lihat storan." });
@@ -836,6 +875,20 @@ export function createDashboardServer({
       return sendJson(res, 200, { ...r, senarai: r.senarai.slice(0, HAD), terpotong: r.senarai.length > HAD, bilHari: bil });
     }
 
+    // ---------- Jualan: leads, bookings, packages, follow-ups (owner and managers) ----------
+    if (url.pathname === "/api/jualan" && req.method === "GET") {
+      const hari = Number(url.searchParams.get("hari") ?? 30);
+      const bil = [7, 30, 90].includes(hari) ? hari : 30;
+      const tetapan = bacaTetapanJualan(tetapanJualanPath(cab.laluan.data));
+      const r = ringkasJualan(cab.readLog(), bil);
+      const susul = ringkasSusulan(bacaProspek(prospekPath(cab.laluan.data)), Date.now() - bil * 86_400_000, tetapan);
+      return sendJson(res, 200, {
+        ...r, prestasiPakej: r.pakej, pakej: bacaPakej(pakejPath(cab.laluan.data)), bilHari: bil, susul,
+        // Who the weekly report goes to is the owner's to see and set.
+        tetapan: pemilik ? tetapan : { ...tetapan, laporanEmel: tetapan.laporanEmel ? "(ditetapkan oleh pemilik)" : "" },
+        bolehUbahEmel: pemilik, smtp: Boolean(process.env.SMTP_USER),
+      });
+    }
     // ---------- Who trained the bot: the software owner only ----------
     if ((url.pathname === "/aktiviti.html" || url.pathname === "/api/aktiviti") && !pemilik) {
       if (url.pathname === "/api/aktiviti") return sendJson(res, 403, { ralat: "Hanya pemilik boleh lihat aktiviti latihan." });

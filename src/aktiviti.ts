@@ -17,6 +17,8 @@ export const JENIS_AKTIVITI = {
   otak_ubah: "Ubah pelajaran Otak",
   otak_padam: "Padam pelajaran Otak",
   otak_cadang: "Minta cadangan Otak",
+  pakej: "Ubah pakej klinik",
+  jualan: "Ubah tetapan jualan",
 } as const;
 export type JenisAktiviti = keyof typeof JENIS_AKTIVITI;
 
@@ -24,6 +26,7 @@ export type JenisAktiviti = keyof typeof JENIS_AKTIVITI;
 export const KUMPULAN: Record<JenisAktiviti, "tanya" | "kandungan" | "harga" | "otak"> = {
   tanya: "tanya", guna: "kandungan", faq: "kandungan", gaya: "kandungan", pulih: "kandungan", harga: "harga",
   otak_tambah: "otak", otak_lulus: "otak", otak_tolak: "otak", otak_ubah: "otak", otak_padam: "otak", otak_cadang: "otak",
+  pakej: "kandungan", jualan: "kandungan",
 };
 
 export interface Aktiviti {

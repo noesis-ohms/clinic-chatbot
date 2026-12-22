@@ -186,6 +186,11 @@ export class Inbox {
     return Boolean(until && Date.parse(until) > this.now());
   }
 
+  /** Staff wrote in this chat since `sejak` (ms). */
+  adaStaf(phone: string, sejak: number): boolean {
+    return Boolean(this.chats.get(phone)?.mesej.some((m) => m.dari === "staf" && Date.parse(m.ts) > sejak));
+  }
+
   canReply(phone: string): boolean {
     const last = this.chats.get(phone)?.terakhirPesakit;
     return Boolean(last && this.now() - Date.parse(last) < WINDOW_MS);

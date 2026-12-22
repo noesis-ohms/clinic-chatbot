@@ -401,3 +401,46 @@ test("only the owner sees storage, archives old chat-log months, and gets the me
     await close();
   }
 });
+
+test("Jualan: managers see sales and edit packages; only the owner sets the report e-mail; staff see nothing", async () => {
+  const { base, dir, close } = await start();
+  try {
+    const owner = cookieOf(await post(base, "/api/masuk/mula", { nama: "Farhan", username: "farhan", password: "kuat12345", kataLaluanLama: "rahsia-lama" }));
+    const manager = await invite(base, owner, "manager", "ali");
+    const staff = await invite(base, owner, "staff", "siti");
+    assert.equal((await fetch(`${base}/api/jualan`, { headers: { Cookie: staff } })).status, 403);
+    assert.equal((await post(base, "/api/jualan/pakej", { pakej: { nama: "X", harga: 1 } }, staff)).status, 403);
+    assert.equal((await fetch(`${base}/jualan.html`, { headers: { Cookie: staff }, redirect: "manual" })).status, 302);
+
+    const kosong = await (await fetch(`${base}/api/jualan?hari=7`, { headers: { Cookie: manager } })).json();
+    assert.deepEqual([kosong.bilHari, kosong.pakej, kosong.tetapan.susulanAktif, kosong.bolehUbahEmel], [7, [], false, false]);
+
+    assert.equal((await post(base, "/api/jualan/pakej", { pakej: { nama: "", harga: 1 } }, manager)).status, 400);
+    const baru = await post(base, "/api/jualan/pakej", { pakej: { nama: "Saringan asas", harga: 120, termasuk: "Gula, kolesterol" } }, manager);
+    assert.equal(baru.status, 201);
+    const [p] = (await baru.json()).pakej;
+    const ubah = await post(base, "/api/jualan/pakej", { pakej: { ...p, harga: 99, aktif: false } }, manager);
+    assert.deepEqual((await ubah.json()).pakej.map((x: { id: string; harga: number; aktif: boolean }) => [x.id, x.harga, x.aktif]), [[p.id, 99, false]]);
+    assert.equal(JSON.parse(readFileSync(join(dir, "pakej.json"), "utf8")).length, 1);
+
+    // A manager turns the follow-up on, but cannot set where the report goes.
+    const t = await (await post(base, "/api/jualan/tetapan", { susulanAktif: true, susulanSelepasJam: 2, laporanEmel: "orang@luar.com" }, manager)).json();
+    assert.deepEqual([t.susulanAktif, t.susulanSelepasJam, t.laporanEmel], [true, 2, ""]);
+    const o = await (await post(base, "/api/jualan/tetapan", { susulanAktif: true, susulanSelepasJam: 2, laporanEmel: "boss@klinik.my" }, owner)).json();
+    assert.equal(o.laporanEmel, "boss@klinik.my");
+    const dilihat = await (await fetch(`${base}/api/jualan`, { headers: { Cookie: manager } })).json();
+    assert.equal(dilihat.tetapan.laporanEmel, "(ditetapkan oleh pemilik)");
+    // Saving again as a manager keeps the owner's address.
+    await post(base, "/api/jualan/tetapan", { susulanAktif: false, laporanEmel: "" }, manager);
+    assert.equal(JSON.parse(readFileSync(join(dir, "tetapan-jualan.json"), "utf8")).laporanEmel, "boss@klinik.my");
+
+    assert.equal((await post(base, "/api/jualan/pakej", { padam: p.id }, manager)).status, 200);
+    assert.equal((await post(base, "/api/jualan/pakej", { padam: p.id }, manager)).status, 404);
+
+    const aktiviti = await (await fetch(`${base}/api/aktiviti?hari=7`, { headers: { Cookie: owner } })).json();
+    assert.deepEqual(aktiviti.senarai.map((a: { jenis: string }) => a.jenis), ["pakej", "jualan", "jualan", "jualan", "pakej", "pakej"]);
+    assert.equal((await fetch(`${base}/jualan.html`, { headers: { Cookie: manager } })).status, 200);
+  } finally {
+    await close();
+  }
+});

@@ -1,6 +1,7 @@
 import { appendFileSync, closeSync, existsSync, mkdirSync, openSync, readFileSync, readSync, statSync } from "node:fs";
 import { dirname } from "node:path";
 import type { TokenUsage } from "./bot.ts";
+import type { Perkhidmatan } from "./jualan.ts";
 
 /** Where the chat log is kept. It holds patients' messages: keep it private and out of git. */
 export const DEFAULT_LOG_PATH = "data/chat-log.jsonl";
@@ -32,6 +33,12 @@ export interface ChatRecord {
   sebabStaf?: string | null;
   /** The full name and e-mail the patient gave for staff to follow up. */
   susulan?: { nama: string; email: string } | null;
+  /** What the patient asked about (src/jualan.ts), for the sales numbers. */
+  perkhidmatan?: Perkhidmatan | null;
+  /** The id of a clinic package the bot offered or talked about in this reply. */
+  pakej?: string | null;
+  /** A follow-up message the bot sent by itself to a lead who went quiet (not a reply to the patient). */
+  susulanAuto?: boolean;
 }
 
 const IC_NUMBER = /\b\d{6}-?\d{2}-?\d{4}\b/g;
